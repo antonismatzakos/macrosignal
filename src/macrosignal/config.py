@@ -1,0 +1,163 @@
+"""Typed configuration: indicator registry and global settings, validated with Pydantic."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from macrosignal.paths import CONFIG_DIR
+
+Frequency = Literal["D", "W", "M", "Q"]
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class RawSeriesConfig(_Strict):
+    provider: Literal["fred"] = "fred"
+    frequency: Frequency
+    unit: str
+    source: str
+    licence: str
+    lag_days: int = Field(ge=0)
+    lag_reference: Literal["period_start", "period_end"] = "period_end"
+    revised_history: bool = False
+    label: bool = False
+
+
+class CategoryConfig(_Strict):
+    name: str
+    weight: float = Field(gt=0)
+    enabled: bool = True
+    disabled_reason: str | None = None
+
+
+class ThresholdConfig(_Strict):
+    value: float
+    side: Literal["above", "below"]
+    basis: Literal["source_supported", "experimental"]
+    label: str
+    reference: str | None = None
+
+    def breached(self, x: float) -> bool:
+        return x > self.value if self.side == "above" else x < self.value
+
+
+Signal = Literal["level", "pct_change_12m", "ann_growth_3m", "change_12m", "change_6m"]
+
+
+class IndicatorConfig(_Strict):
+    name: str
+    category: str
+    inputs: list[str] = Field(min_length=1)
+    construction: Literal["identity", "spread", "real_rate"] = "identity"
+    unit: str
+    signal: Signal = "level"
+    direction: Literal[-1, 1]
+    weight: float = Field(default=1.0, gt=0)
+    critical: bool = False
+    threshold: ThresholdConfig | None = None
+    interpretation: str
+
+    @model_validator(mode="after")
+    def _check_inputs(self) -> IndicatorConfig:
+        expected = {"identity": 1, "spread": 2, "real_rate": 2}[self.construction]
+        if len(self.inputs) != expected:
+            raise ValueError(f"construction '{self.construction}' needs {expected} input(s)")
+        return self
+
+
+class SystemicStressConfig(_Strict):
+    indicators: list[str]
+
+
+class Registry(_Strict):
+    raw_series: dict[str, RawSeriesConfig]
+    categories: dict[str, CategoryConfig]
+    indicators: dict[str, IndicatorConfig]
+    systemic_stress: SystemicStressConfig
+
+    @model_validator(mode="after")
+    def _cross_check(self) -> Registry:
+        for iid, ind in self.indicators.items():
+            if ind.category not in self.categories:
+                raise ValueError(f"{iid}: unknown category {ind.category}")
+            for s in ind.inputs:
+                if s not in self.raw_series:
+                    raise ValueError(f"{iid}: input {s} not in raw_series")
+        for iid in self.systemic_stress.indicators:
+            if iid not in self.indicators:
+                raise ValueError(f"systemic_stress: unknown indicator {iid}")
+        return self
+
+    @property
+    def enabled_categories(self) -> dict[str, CategoryConfig]:
+        return {k: v for k, v in self.categories.items() if v.enabled}
+
+    @property
+    def active_indicators(self) -> dict[str, IndicatorConfig]:
+        enabled = self.enabled_categories
+        return {k: v for k, v in self.indicators.items() if v.category in enabled}
+
+    @property
+    def label_series(self) -> list[str]:
+        return [k for k, v in self.raw_series.items() if v.label]
+
+
+class Band(_Strict):
+    name: str
+    lower: float
+    upper: float
+
+
+class ScoringSettings(_Strict):
+    bands: list[Band]
+    min_category_coverage: int = Field(ge=1)
+    min_weight_coverage: float = Field(gt=0, le=1)
+
+    def band_for(self, score: float) -> str:
+        for b in self.bands:
+            if b.lower <= score < b.upper or (score == b.upper == 100):
+                return b.name
+        raise ValueError(f"score {score} outside configured bands")
+
+
+class RefreshSettings(_Strict):
+    max_retries: int = 4
+    backoff_seconds: float = 2.0
+    timeout_seconds: float = 60.0
+
+
+class NberAnnouncement(_Strict):
+    turning_point: str
+    type: Literal["peak", "trough"]
+    announced: str
+
+
+class Settings(_Strict):
+    start_date: str
+    min_history_months: int = Field(ge=12)
+    scoring: ScoringSettings
+    staleness_days: dict[Frequency, int]
+    refresh: RefreshSettings
+    nber_announcements: list[NberAnnouncement]
+
+
+def _load_yaml(path: Path) -> dict:
+    with path.open(encoding="utf-8") as fh:
+        return yaml.safe_load(fh)
+
+
+@lru_cache(maxsize=4)
+def load_registry(path: Path | None = None) -> Registry:
+    return Registry.model_validate(_load_yaml(path or CONFIG_DIR / "indicators.yaml"))
+
+
+@lru_cache(maxsize=4)
+def load_settings(path: Path | None = None) -> Settings:
+    return Settings.model_validate(_load_yaml(path or CONFIG_DIR / "settings.yaml"))

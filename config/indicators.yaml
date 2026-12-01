@@ -1,0 +1,150 @@
+# MacroSignal indicator registry.
+# Every field is validated by macrosignal.config.IndicatorConfig. See docs/research.md section 3
+# for the evidence behind each entry.
+#
+# lag_days / lag_reference: assumed release lag used when no vintage dates are available.
+#   availability_date = (period_end | period_start of the observation) + lag_days
+# direction: +1 if higher values mean more risk, -1 if lower values mean more risk.
+# signal: which feature column feeds the risk score.
+# threshold: optional named threshold; basis is "source_supported" or "experimental".
+
+raw_series:
+  GS10:      {provider: fred, frequency: M, unit: "Percent", source: "Board of Governors, H.15", licence: "Public Domain: Citation Requested", lag_days: 1, lag_reference: period_end}
+  TB3MS:     {provider: fred, frequency: M, unit: "Percent", source: "Board of Governors, H.15", licence: "Public Domain: Citation Requested", lag_days: 1, lag_reference: period_end}
+  FEDFUNDS:  {provider: fred, frequency: M, unit: "Percent", source: "Board of Governors, H.15", licence: "Public Domain: Citation Requested", lag_days: 1, lag_reference: period_end}
+  CPILFESL:  {provider: fred, frequency: M, unit: "Index 1982-1984=100", source: "U.S. Bureau of Labor Statistics", licence: "Public Domain: Citation Requested", lag_days: 15, lag_reference: period_end}
+  BAA:       {provider: fred, frequency: M, unit: "Percent", source: "Moody's via FRED", licence: "Copyrighted (Moody's): citation required; commercial use needs permission", lag_days: 1, lag_reference: period_end}
+  NFCI:      {provider: fred, frequency: W, unit: "Index", source: "Federal Reserve Bank of Chicago", licence: "Copyrighted: Citation Required", lag_days: 5, lag_reference: period_end, revised_history: true}
+  STLFSI4:   {provider: fred, frequency: W, unit: "Index", source: "Federal Reserve Bank of St. Louis", licence: "Copyrighted: Citation Required", lag_days: 7, lag_reference: period_end, revised_history: true}
+  DRTSCILM:  {provider: fred, frequency: Q, unit: "Percent (net)", source: "Board of Governors, SLOOS", licence: "Public Domain: Citation Requested", lag_days: 45, lag_reference: period_start}
+  SAHMREALTIME: {provider: fred, frequency: M, unit: "Percentage points", source: "Claudia Sahm via FRED", licence: "Public Domain: Citation Requested", lag_days: 10, lag_reference: period_end}
+  ICSA:      {provider: fred, frequency: W, unit: "Number", source: "U.S. Employment and Training Administration", licence: "Public Domain: Citation Requested", lag_days: 5, lag_reference: period_end}
+  PAYEMS:    {provider: fred, frequency: M, unit: "Thousands of persons", source: "U.S. Bureau of Labor Statistics", licence: "Public Domain: Citation Requested", lag_days: 10, lag_reference: period_end}
+  INDPRO:    {provider: fred, frequency: M, unit: "Index 2017=100", source: "Board of Governors, G.17", licence: "Public Domain: Citation Requested", lag_days: 17, lag_reference: period_end}
+  PERMIT:    {provider: fred, frequency: M, unit: "Thousands of units, SAAR", source: "U.S. Census Bureau / HUD", licence: "Public Domain: Citation Requested", lag_days: 18, lag_reference: period_end}
+  VIXCLS:    {provider: fred, frequency: D, unit: "Index", source: "Cboe via FRED", licence: "Copyrighted: Citation Required (Cboe)", lag_days: 1, lag_reference: period_end}
+  USREC:     {provider: fred, frequency: M, unit: "Binary", source: "NBER chronology via FRED", licence: "Copyrighted: Citation Required", lag_days: 0, lag_reference: period_end, label: true}
+
+categories:
+  monetary:   {name: "Monetary conditions", weight: 1.0}
+  credit:     {name: "Credit & financial conditions", weight: 1.0}
+  labour:     {name: "Labour market", weight: 1.0}
+  real:       {name: "Real economy", weight: 1.0}
+  market:     {name: "Market stress", weight: 1.0}
+  structural: {name: "Structural vulnerabilities", weight: 1.0, enabled: false, disabled_reason: "BIS credit gap and debt service ratio not yet integrated (research D-3)."}
+
+indicators:
+  YC_10Y3M:
+    name: "10-year minus 3-month Treasury spread"
+    category: monetary
+    inputs: [GS10, TB3MS]
+    construction: spread          # GS10 - TB3MS
+    unit: "Percentage points"
+    signal: level
+    direction: -1
+    critical: true
+    threshold: {value: 0.0, side: below, basis: source_supported, label: "Yield curve inverted", reference: "Estrella & Mishkin (1998); Estrella & Trubin (2006)"}
+    interpretation: "Negative values (inversion) have preceded every US recession since the late 1960s, with variable 6-24 month lead times and some false positives."
+  REAL_FFR:
+    name: "Real federal funds rate (vs core CPI inflation)"
+    category: monetary
+    inputs: [FEDFUNDS, CPILFESL]
+    construction: real_rate       # FEDFUNDS - YoY% CPILFESL
+    unit: "Percent"
+    signal: level
+    direction: 1
+    interpretation: "Higher real policy rates indicate tighter monetary conditions."
+  BAA_SPREAD:
+    name: "Moody's Baa corporate yield minus 10-year Treasury"
+    category: credit
+    inputs: [BAA, GS10]
+    construction: spread
+    unit: "Percentage points"
+    signal: level
+    direction: 1
+    critical: true
+    interpretation: "Wider spreads reflect higher default risk premia and tighter credit supply."
+  NFCI:
+    name: "Chicago Fed National Financial Conditions Index"
+    category: credit
+    inputs: [NFCI]
+    unit: "Index (0 = average)"
+    signal: level
+    direction: 1
+    critical: true
+    threshold: {value: 0.0, side: above, basis: source_supported, label: "Tighter than average", reference: "Chicago Fed NFCI sign convention"}
+    interpretation: "Positive values mean financial conditions tighter than average. History is re-estimated every week (revised_history)."
+  SLOOS_CI:
+    name: "Net % of banks tightening C&I loan standards (large/medium firms)"
+    category: credit
+    inputs: [DRTSCILM]
+    unit: "Percent (net)"
+    signal: level
+    direction: 1
+    interpretation: "Tightening lending standards reduce credit supply to businesses."
+  SAHM:
+    name: "Real-time Sahm rule recession indicator"
+    category: labour
+    inputs: [SAHMREALTIME]
+    unit: "Percentage points"
+    signal: level
+    direction: 1
+    critical: true
+    threshold: {value: 0.5, side: above, basis: source_supported, label: "Sahm rule triggered", reference: "Sahm (2019)"}
+    interpretation: "Rise in the 3-month average unemployment rate above its 12-month low. 0.5pp has historically marked the early stage of recessions."
+  ICSA:
+    name: "Initial jobless claims (4-week average, YoY % change)"
+    category: labour
+    inputs: [ICSA]
+    unit: "Percent change YoY"
+    signal: pct_change_12m
+    direction: 1
+    threshold: {value: 20.0, side: above, basis: experimental, label: "Claims up >20% YoY"}
+    interpretation: "Rising layoffs; timely but noisy (holidays, storms, seasonal adjustment)."
+  PAYEMS:
+    name: "Nonfarm payrolls (3-month annualised growth)"
+    category: labour
+    inputs: [PAYEMS]
+    unit: "Percent, annualised"
+    signal: ann_growth_3m
+    direction: -1
+    interpretation: "Slowing or negative job growth signals labour market deterioration. Heavily revised."
+  INDPRO:
+    name: "Industrial production (YoY % change)"
+    category: real
+    inputs: [INDPRO]
+    unit: "Percent change YoY"
+    signal: pct_change_12m
+    direction: -1
+    interpretation: "Contracting output is coincident with recessions; manufacturing-only slowdowns cause false alarms."
+  PERMIT:
+    name: "Building permits (YoY % change)"
+    category: real
+    inputs: [PERMIT]
+    unit: "Percent change YoY"
+    signal: pct_change_12m
+    direction: -1
+    threshold: {value: -20.0, side: below, basis: experimental, label: "Permits down >20% YoY"}
+    interpretation: "Housing activity tends to lead the cycle."
+  VIX:
+    name: "Cboe Volatility Index (monthly average)"
+    category: market
+    inputs: [VIXCLS]
+    unit: "Index"
+    signal: level
+    direction: 1
+    threshold: {value: 30.0, side: above, basis: experimental, label: "VIX above 30"}
+    interpretation: "Option-implied equity volatility; spikes in stress episodes, often without recessions."
+  STLFSI4:
+    name: "St. Louis Fed Financial Stress Index"
+    category: market
+    inputs: [STLFSI4]
+    unit: "Index (0 = normal)"
+    signal: level
+    direction: 1
+    threshold: {value: 0.0, side: above, basis: source_supported, label: "Above-normal stress", reference: "St. Louis Fed STLFSI construction"}
+    interpretation: "Composite of market stress measures. History is re-estimated (revised_history)."
+
+# Indicators combined into the separate indicator-based systemic stress score (NOT a probability).
+systemic_stress:
+  indicators: [NFCI, STLFSI4, BAA_SPREAD, VIX]

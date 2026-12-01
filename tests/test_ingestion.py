@@ -1,0 +1,163 @@
+import pandas as pd
+import pytest
+import requests
+
+from macrosignal.config import RawSeriesConfig, RefreshSettings
+from macrosignal.ingestion.availability import lag_rule_available_date
+from macrosignal.ingestion.pipeline import merge_incremental, refresh
+from macrosignal.ingestion.providers import (
+    ClientError,
+    FredApiProvider,
+    FredCsvProvider,
+    Provider,
+    ProviderError,
+    SyntheticProvider,
+    with_retries,
+)
+from macrosignal.storage import read_meta, read_observations, read_raw
+
+FAST = RefreshSettings(max_retries=3, backoff_seconds=0.0, timeout_seconds=1)
+
+
+class FakeResp:
+    def __init__(self, status=200, text="", payload=None):
+        self.status_code, self.text, self._payload = status, text, payload
+
+    def json(self):
+        return self._payload
+
+
+class FakeSession:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = []
+
+    def get(self, url, params=None, timeout=None):
+        self.calls.append(params)
+        r = self.responses.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+
+# ---- publication lags -------------------------------------------------------------------------
+
+
+def test_monthly_lag_counts_from_period_end():
+    cfg = RawSeriesConfig(frequency="M", unit="u", source="s", licence="l", lag_days=10)
+    out = lag_rule_available_date(pd.Series(pd.to_datetime(["2024-01-01", "2024-02-01"])), cfg)
+    assert list(out) == [pd.Timestamp("2024-02-10"), pd.Timestamp("2024-03-10")]
+
+
+def test_quarterly_lag_from_period_start():
+    cfg = RawSeriesConfig(frequency="Q", unit="u", source="s", licence="l", lag_days=45, lag_reference="period_start")
+    out = lag_rule_available_date(pd.Series(pd.to_datetime(["2024-04-01"])), cfg)
+    assert out.iloc[0] == pd.Timestamp("2024-05-16")
+
+
+def test_quarterly_lag_from_period_end_and_weekly():
+    q = RawSeriesConfig(frequency="Q", unit="u", source="s", licence="l", lag_days=30)
+    w = RawSeriesConfig(frequency="W", unit="u", source="s", licence="l", lag_days=5)
+    assert lag_rule_available_date(pd.Series(pd.to_datetime(["2024-04-01"])), q).iloc[0] == pd.Timestamp("2024-07-30")
+    assert lag_rule_available_date(pd.Series(pd.to_datetime(["2024-01-06"])), w).iloc[0] == pd.Timestamp("2024-01-11")
+
+
+# ---- providers --------------------------------------------------------------------------------
+
+CFG = RawSeriesConfig(frequency="M", unit="Percent", source="BLS", licence="PD", lag_days=10)
+
+
+def test_csv_provider_parses_missing_values_and_metadata():
+    csv = "observation_date,UNRATE\n2024-01-01,3.7\n2024-02-01,.\n2024-03-01,3.9\n"
+    p = FredCsvProvider(FAST, session=FakeSession([FakeResp(200, csv)]))
+    df = p.fetch("UNRATE", CFG)
+    assert len(df) == 3
+    assert df["value"].isna().sum() == 1  # "." kept as NaN, not filled
+    assert (df["availability_method"] == "lag_rule").all()
+    assert df["available_date"].iloc[0] == pd.Timestamp("2024-02-10")
+    assert set(["source", "unit", "frequency", "retrieved_at"]).issubset(df.columns)
+    assert not df["is_synthetic"].any()
+
+
+def test_csv_provider_rejects_html():
+    p = FredCsvProvider(FAST, session=FakeSession([FakeResp(200, "<html>nope</html>")]))
+    with pytest.raises(ProviderError):
+        p.fetch("UNRATE", CFG)
+
+
+def test_api_provider_vintages_use_realtime_start_and_flag_previntage():
+    obs = [
+        # observation published before vintage history began: first vintage date is 1990-01-01
+        {"date": "1980-01-01", "value": "6.0", "realtime_start": "1990-01-01", "realtime_end": "9999-12-31"},
+        {"date": "1995-01-01", "value": "5.5", "realtime_start": "1995-02-03", "realtime_end": "1995-03-09"},
+        {"date": "1995-01-01", "value": "5.6", "realtime_start": "1995-03-10", "realtime_end": "9999-12-31"},
+    ]
+    p = FredApiProvider(
+        "k" * 32, FAST, vintages=True, session=FakeSession([FakeResp(200, payload={"observations": obs})])
+    )
+    df = p.fetch("UNRATE", CFG)
+    assert list(df["availability_method"]) == ["lag_rule_previntage", "vintage", "vintage"]
+    assert df["available_date"].iloc[0] == pd.Timestamp("1980-02-10")
+    assert df["available_date"].iloc[2] == pd.Timestamp("1995-03-10")
+
+
+def test_api_provider_requires_key():
+    with pytest.raises(ValueError):
+        FredApiProvider("", FAST)
+
+
+def test_retries_then_succeeds():
+    sess = FakeSession([requests.ConnectionError("boom"), FakeResp(503), FakeResp(200, "ok")])
+    r = with_retries(lambda: sess.get("u"), FAST, "t")
+    assert r.text == "ok" and len(sess.calls) == 3
+
+
+def test_client_error_not_retried():
+    sess = FakeSession([FakeResp(400, "bad key"), FakeResp(200, "ok")])
+    with pytest.raises(ProviderError):
+        with_retries(lambda: sess.get("u"), FAST, "t")
+    assert len(sess.calls) == 1
+    assert issubclass(ClientError, ProviderError)
+
+
+def test_synthetic_is_deterministic_and_flagged(registry):
+    end = pd.Timestamp("2020-12-31")
+    a = SyntheticProvider(seed=1, end=end).fetch("INDPRO", registry.raw_series["INDPRO"])
+    b = SyntheticProvider(seed=1, end=end).fetch("INDPRO", registry.raw_series["INDPRO"])
+    pd.testing.assert_frame_equal(a.drop(columns="retrieved_at"), b.drop(columns="retrieved_at"))
+    assert a["is_synthetic"].all()
+    assert (a["availability_method"] == "synthetic").all()
+    assert (a["available_date"] <= end).all()
+
+
+# ---- pipeline ---------------------------------------------------------------------------------
+
+
+class FailingProvider(Provider):
+    name = "fred_csv"
+
+    def fetch(self, series_id, cfg, since=None):
+        raise ProviderError("provider outage")
+
+
+def test_refresh_writes_layers_and_outage_keeps_previous_data(registry):
+    end = pd.Timestamp("2021-06-30")
+    res = refresh(SyntheticProvider(end=end), registry, series=["INDPRO", "USREC"])
+    assert all(r.status == "ok" for r in res)
+    before = read_raw("INDPRO")
+    assert len(before) > 100 and not read_observations().empty
+
+    res2 = refresh(FailingProvider(), registry, series=["INDPRO"])
+    assert res2[0].status == "failed"
+    pd.testing.assert_frame_equal(read_raw("INDPRO"), before)
+    log = read_meta("refresh_log")
+    assert log["series"][0]["status"] == "failed"
+
+
+def test_incremental_merge_replaces_revision_window_only():
+    from tests.conftest import make_obs
+
+    old = make_obs("X", pd.date_range("2020-01-01", periods=6, freq="MS"), [1, 2, 3, 4, 5, 6])
+    new = make_obs("X", pd.date_range("2020-04-01", periods=4, freq="MS"), [40, 50, 60, 70])
+    m = merge_incremental(old, new, pd.Timestamp("2020-04-01"))
+    assert list(m["value"]) == [1, 2, 3, 40, 50, 60, 70]
