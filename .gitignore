@@ -1,0 +1,20 @@
+# Data layers may contain third-party copyrighted series: never commit them.
+data/*
+!data/README.md
+*.duckdb
+*.parquet
+
+# Secrets
+.env
+.streamlit/secrets.toml
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.venv/
+build/
+dist/
+*.egg-info/
