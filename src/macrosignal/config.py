@@ -27,6 +27,7 @@ class RawSeriesConfig(_Strict):
     lag_days: int = Field(ge=0)
     lag_reference: Literal["period_start", "period_end"] = "period_end"
     revised_history: bool = False
+    vintages: bool = True  # request ALFRED vintages in vintage mode (False for unrevised market data)
     label: bool = False
 
 

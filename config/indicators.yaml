@@ -22,7 +22,7 @@ raw_series:
   PAYEMS:    {provider: fred, frequency: M, unit: "Thousands of persons", source: "U.S. Bureau of Labor Statistics", licence: "Public Domain: Citation Requested", lag_days: 10, lag_reference: period_end}
   INDPRO:    {provider: fred, frequency: M, unit: "Index 2017=100", source: "Board of Governors, G.17", licence: "Public Domain: Citation Requested", lag_days: 17, lag_reference: period_end}
   PERMIT:    {provider: fred, frequency: M, unit: "Thousands of units, SAAR", source: "U.S. Census Bureau / HUD", licence: "Public Domain: Citation Requested", lag_days: 18, lag_reference: period_end}
-  VIXCLS:    {provider: fred, frequency: D, unit: "Index", source: "Cboe via FRED", licence: "Copyrighted: Citation Required (Cboe)", lag_days: 1, lag_reference: period_end}
+  VIXCLS:    {provider: fred, frequency: D, unit: "Index", source: "Cboe via FRED", licence: "Copyrighted: Citation Required (Cboe)", lag_days: 1, lag_reference: period_end, vintages: false}  # unrevised market data; ALFRED caps a request at 2000 vintage dates
   USREC:     {provider: fred, frequency: M, unit: "Binary", source: "NBER chronology via FRED", licence: "Copyrighted: Citation Required", lag_days: 0, lag_reference: period_end, label: true}
 
 categories:

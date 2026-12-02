@@ -52,7 +52,7 @@ false-positive notes; unverified claims are marked.
 - Regularised logistic regression; LightGBM only if it beats the logistic model out of sample.
 - Metrics: precision, recall, ROC-AUC, PR-AUC, Brier, calibration, false alarms, missed events, lead time, event-level detection; bootstrap-free honest reporting of the ~6 independent recessions.
 - Validate or revise risk bands against historical score distribution.
-- ALFRED vintage ingestion for revised series (needs FRED API key).
+- ✅ ALFRED vintage ingestion (done 2026-12-02 with the API key; see research D-1/D-2).
 
 ## Phase 4 — Production readiness ⬜
 
@@ -70,12 +70,12 @@ false-positive notes; unverified claims are marked.
 
 - Historical scores right after a recession stay elevated (post-trough), which inflates the false-alarm counts. Phase 3 targets exclude in-recession months, and the reporting should separate post-recession months.
 - A full point-in-time rebuild takes about 50 seconds. Fine for batch, but slow for the first load on Streamlit Cloud.
-- The release lags are assumptions until ALFRED vintages are loaded (needs `FRED_API_KEY`).
+- With ALFRED vintages (2026-12-02), the same descriptive check gives the same 7 of 8 recessions flagged, COVID-19 still missed, and **51** false-alarm months instead of 40. Revised data made the score look somewhat better than it would have been in real time.
 
 ## Open blockers
 
 | ID | Blocker | Owner |
 |---|---|---|
-| B1 | FRED API key needed for API provider and ALFRED vintages (add as `FRED_API_KEY` secret). | Antonis |
+| B1 | FRED API key works (tested 2026-12-02). Still to do: add it as the `FRED_API_KEY` GitHub Actions secret, which this session cannot set. | Antonis |
 | B2 | Permissions for copyrighted series before public deployment (research L-1, L-2). | Antonis |
 | B3 | Licensed equity index history for Model B (research L-3). | Antonis |

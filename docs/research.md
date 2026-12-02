@@ -313,6 +313,6 @@ with `USREC = 0`.
 | L-1 | Obtain/confirm permission for Chicago Fed (NFCI), St. Louis Fed (STLFSI4, USREC), Cboe (VIX) for public display beyond non-commercial research. |
 | L-2 | Moody's permission for any commercial use of Baa spread. |
 | L-3 | Licensed equity index history for Model B. |
-| D-1 | Confirm ALFRED vintage start dates for each MVP series. |
-| D-2 | Replace assumed release lags with ALFRED `realtime_start` (requires API key). |
+| D-1 | ✅ Done 2026-12-02 (V1, FRED API): first ALFRED vintage per series is GS10/TB3MS/BAA/FEDFUNDS 1997-01-07, CPILFESL 1996-12-12, PERMIT 1999-08-17, ICSA 2009-05-28, DRTSCILM 2010-04-20, NFCI 2011-05-25, USREC 2011-06-01, SAHMREALTIME 2019-09-06 (real-time by construction anyway), STLFSI4 2022-11-10, PAYEMS 1955-05-06, INDPRO 1927-02-28. VIXCLS exceeds the API limit of 2,000 vintage dates per request and is not revised, so it uses the lag rule. |
+| D-2 | ✅ Implemented: with `MACROSIGNAL_VINTAGES=1` availability comes from ALFRED `realtime_start`; observations older than a series' first vintage fall back to the lag rule (`lag_rule_previntage`) and carry the first vintage's (revised) value. NFCI before 2011 and STLFSI4 before 2022 therefore remain revised history. |
 | D-3 | BIS SDMX keys and terms for credit gap / DSR. |

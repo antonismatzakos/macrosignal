@@ -30,7 +30,25 @@ def test_revisions_only_visible_after_publication():
     store = PointInTimeStore(df)
     assert store.series("X", pd.Timestamp("2024-02-29")).iloc[-1] == 5.0
     assert store.series("X", pd.Timestamp("2024-03-08")).iloc[-1] == 5.4
-    assert store.availability("X", pd.Timestamp("2024-03-31")) == pd.Timestamp("2024-02-02")
+    assert store.availability("X", pd.Timestamp("2024-02-29")) == pd.Timestamp("2024-02-02")
+    assert store.availability("X", pd.Timestamp("2024-03-31")) == pd.Timestamp("2024-03-08")
+
+
+def test_alfred_realtime_window_supersedes_old_vintage():
+    """A vintage row stops being visible after its realtime_end, even if it was published earlier."""
+    df = make_obs(
+        "X",
+        ["2008-01-01", "2008-01-01"],
+        [4.9, 5.0],
+        available=["2008-02-01", "2010-01-08"],
+        realtime_start=["2008-02-01", "2010-01-08"],
+        method="vintage",
+    )
+    df.loc[0, "realtime_end"] = pd.Timestamp("2010-01-07")
+    store = PointInTimeStore(df)
+    assert store.series("X", pd.Timestamp("2010-01-07")).iloc[-1] == 4.9
+    assert store.series("X", pd.Timestamp("2010-01-08")).iloc[-1] == 5.0
+    assert store.series("X", pd.Timestamp("2008-01-31")).empty
 
 
 def _synthetic_obs(registry, end="2015-12-31"):

@@ -61,7 +61,7 @@ See [docs/architecture.md](docs/architecture.md) for the data flow and design de
 3. In **App settings → Secrets**, add:
    ```toml
    FRED_API_KEY = "your-key"
-   MACROSIGNAL_VINTAGES = "0"
+   MACROSIGNAL_VINTAGES = "1"
    ```
 4. On first load, the app downloads data, computes point-in-time scores (about a minute) and caches them. It refreshes when the stored data is more than 12 hours old. If the provider is down, it keeps showing the last stored data and the Data health page reports the failure.
 

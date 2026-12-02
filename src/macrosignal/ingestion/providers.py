@@ -129,7 +129,8 @@ class FredApiProvider(Provider):
         params: dict = {"series_id": series_id, "limit": 100000, "offset": 0}
         if since is not None:
             params["observation_start"] = since.strftime("%Y-%m-%d")
-        if self.vintages:
+        use_vintages = self.vintages and cfg.vintages
+        if use_vintages:
             params.update(realtime_start="1776-07-04", realtime_end="9999-12-31")
         rows: list[dict] = []
         while True:
@@ -147,7 +148,7 @@ class FredApiProvider(Provider):
         rt_start = pd.to_datetime(raw["realtime_start"])
         rt_end = pd.to_datetime(raw["realtime_end"].replace("9999-12-31", FAR_FUTURE.strftime("%Y-%m-%d")))
         lag_rule = lag_rule_available_date(obs, cfg)
-        if self.vintages:
+        if use_vintages:
             # Observations published before ALFRED's vintage history began all show the first
             # vintage date as realtime_start. For those first-vintage rows, fall back to the lag
             # rule if it is later than the period's plausible release (flagged, never earlier
