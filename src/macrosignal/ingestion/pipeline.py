@@ -94,7 +94,7 @@ def refresh(
         results.append(SeriesResult(sid, "ok", len(merged), added, "; ".join(rep.warnings)))
 
     build_processed(registry)
-    now = pd.Timestamp.now(tz=None).isoformat(timespec="seconds")
+    now = pd.Timestamp.now(tz="UTC").isoformat(timespec="seconds")
     write_meta(
         "refresh_log",
         {

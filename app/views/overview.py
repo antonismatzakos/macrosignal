@@ -50,9 +50,7 @@ def render(state: AppState) -> None:
         )
         st.caption(f"Composite change over 3 months: {delta:+.1f} points" if pd.notna(delta) else "")
     with k3:
-        card(
-            "Recession probability (6m / 12m)", "Not shown", "Models not yet validated (Phase 3). Monitoring-only mode."
-        )
+        _recession_card(state)
     with k4:
         card("Equity crash probability", "Disabled", "No licensed long equity history configured (see Methodology).")
 
@@ -143,3 +141,36 @@ def render(state: AppState) -> None:
     )
     if n_stale:
         st.warning("Stale or missing: " + ", ".join(h.loc[h["status"] != "fresh", "series_id"]))
+
+
+def _recession_card(state: AppState) -> None:
+    """Show a probability only if the selected model passed the pre-registered acceptance test."""
+    if state.models is None:
+        card("Recession probability (6m / 12m)", "Not shown", state.model_note or "No model backtest available yet.")
+        return
+    metrics = state.models[0]
+    if metrics["protocol"].get("synthetic"):
+        card("Recession probability (6m / 12m)", "Not shown", "Synthetic demo data: model results are meaningless.")
+        return
+    hz = metrics["horizons"]
+    passed = {h: v["acceptance"]["passed"] for h, v in hz.items()}
+    if not any(passed.values()):
+        card(
+            "Recession probability (6m / 12m)",
+            "Not shown",
+            "Models failed the pre-registered out-of-sample test (see Historical backtesting). Monitoring-only mode.",
+        )
+        return
+    parts = []
+    for h, ok in passed.items():
+        live = metrics["live"][h]
+        p = live["models"].get(live["selected_model"])
+        if ok and p is not None:
+            parts.append(f"{h}m: {100 * p:.0f}%")
+        else:
+            parts.append(f"{h}m: not validated" if not ok else f"{h}m: no complete data for the latest month")
+    card(
+        "Recession probability (experimental)",
+        " · ".join(parts),
+        "Selected model passed the pre-registered test; still experimental.",
+    )

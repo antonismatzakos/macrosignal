@@ -16,7 +16,7 @@ def data_dir() -> Path:
 
 def layer(name: str) -> Path:
     """Return (and create) a storage layer directory: raw, processed, features, scores, meta."""
-    if name not in {"raw", "processed", "features", "scores", "meta"}:
+    if name not in {"raw", "processed", "features", "scores", "meta", "models"}:
         raise ValueError(f"unknown layer {name}")
     p = data_dir() / name
     p.mkdir(parents=True, exist_ok=True)

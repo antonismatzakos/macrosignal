@@ -1,0 +1,40 @@
+name: Model retrain
+
+# Separate from the daily data refresh. Rebuilds features from a fresh vintage download, reruns the
+# pre-registered walk-forward backtest and the final refit, and uploads the versioned artefacts
+# (predictions, metrics incl. acceptance verdict, explanations) as a private workflow artifact.
+
+on:
+  schedule:
+    - cron: "0 6 3 * *"   # monthly, 3rd day 06:00 UTC (after the employment report window)
+  workflow_dispatch:
+
+concurrency:
+  group: model-retrain
+  cancel-in-progress: false
+
+jobs:
+  retrain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: |
+          pip install -r requirements.txt
+          pip install -e . --no-deps
+      - name: Refresh with vintages, features, scores, backtest
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          MACROSIGNAL_VINTAGES: "1"
+        run: |
+          if [ -z "$FRED_API_KEY" ]; then echo "::error::FRED_API_KEY secret is not set"; exit 1; fi
+          python -m macrosignal all --full
+      - name: Upload versioned model artefacts (private)
+        uses: actions/upload-artifact@v4
+        with:
+          name: macrosignal-models-${{ github.run_id }}
+          path: data/models
+          retention-days: 90

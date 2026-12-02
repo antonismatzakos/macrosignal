@@ -4,7 +4,7 @@
 
 MacroSignal collects official macro-financial data, rebuilds what was actually known at each date in the past, and turns it into an explainable composite risk score, a systemic stress score and an interactive Streamlit dashboard. It treats **recessions**, **equity crashes** and **banking crises** as three separate events.
 
-> **Status: v0.2, Phase 2 MVP, monitoring-only.** No predictive model has been validated yet, so the app shows no recession or crash probabilities. The composite score is a relative risk index (0–100), **not a probability**. See [PLAN.md](PLAN.md).
+> **Status: v0.3, monitoring-only.** Phase 3 recession-onset models were backtested under a pre-registered protocol and failed its out-of-sample acceptance test (see [docs/model_card.md](docs/model_card.md)), so the app shows no recession or crash probabilities. The composite score is a relative risk index (0–100), **not a probability**. See [PLAN.md](PLAN.md).
 
 ![Overview](docs/images/overview.png)
 
@@ -30,7 +30,7 @@ pip install -r requirements-dev.txt && pip install -e . --no-deps
 # real data: free key from https://fredaccount.stlouisfed.org/apikeys
 export FRED_API_KEY=...            # never commit it
 export MACROSIGNAL_VINTAGES=1      # optional: full ALFRED real-time vintages
-python -m macrosignal all          # refresh -> validate -> features -> scores
+python -m macrosignal all          # refresh -> validate -> features -> scores -> backtest
 python -m macrosignal health
 
 streamlit run app/streamlit_app.py
@@ -47,9 +47,9 @@ app/                Streamlit dashboard (streamlit_app.py, views/, state.py, ui.
 src/macrosignal/    package: ingestion/ validation/ features/ scoring/ reporting/ models/ backtesting/
 config/             indicators.yaml (registry), settings.yaml (bands, staleness, NBER announcement dates)
 data/               runtime Parquet layers (git-ignored)
-docs/               research.md, methodology.md, architecture.md, images/
+docs/               research.md, methodology.md, architecture.md, model_card.md, images/
 tests/              PyTest suite (synthetic fixtures)
-.github/workflows/  ci.yml (lint + tests), refresh.yml (scheduled data refresh)
+.github/workflows/  ci.yml (lint + tests), refresh.yml (daily data refresh), retrain.yml (monthly backtest + refit)
 ```
 
 See [docs/architecture.md](docs/architecture.md) for the data flow and design decisions.
@@ -87,7 +87,7 @@ These are deliberately not used: ICE BofA HY OAS and the S&P 500 (reproduction n
 
 ## Limitations
 
-- Monitoring-only. Recession and crash probabilities wait for Phase 3 validation.
+- Monitoring-only. The recession models rank risk reasonably well out of sample (ROC-AUC 0.79–0.87), but their probabilities lost to a constant base rate on Brier score, so they are not shown as probabilities.
 - Without vintages, the history is a revised-data reconstruction that uses assumed release lags. NFCI and STLFSI4 are re-estimated by their publishers every week.
 - There have been about 8 recessions since 1960, so any performance figure is statistically fragile.
 - Equity-crash modelling is disabled until a licensed long equity index history is available.

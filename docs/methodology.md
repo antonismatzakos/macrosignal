@@ -8,7 +8,7 @@ MacroSignal keeps three event types separate:
 2. **Equity market crash**: a fall of at least 20% (configurable) from the index level on the forecast date to a later low within 3 or 6 months.
 3. **Systemic banking crisis**: severe banking-system distress with major policy intervention (Laeven–Valencia definition).
 
-In the current release (v0.2, Phase 2 MVP) the platform is in **monitoring-only mode**: it publishes a transparent composite risk score and an indicator-based systemic stress score. No probability is shown until a model passes out-of-sample validation (Phase 3).
+In the current release (v0.3) the platform is in **monitoring-only mode**. It publishes a transparent composite risk score and an indicator-based systemic stress score. Phase 3 recession-onset models were backtested under a pre-registered protocol. They failed its out-of-sample acceptance test, so no probability appears on the Overview. Full results are on the Historical backtesting page and in `docs/model_card.md`.
 
 ## Indicators
 
@@ -59,14 +59,14 @@ This is the mean risk of NFCI, STLFSI4, the Baa spread and VIX. It is indicator-
 
 ## Validation status and known limitations
 
-- No predictive model exists yet. Recession and crash probabilities are not shown.
-- The current backtest uses revised data with assumed lags unless the FRED API key and vintage mode are configured.
+- The recession-onset models failed the pre-registered acceptance test (overconfident probabilities, 2020 missed). Recession and crash probabilities are not shown on the Overview.
+- Observations older than each series' first ALFRED vintage are revised data released with an assumed lag.
 - NFCI and STLFSI4 are re-estimated by their publishers every week, so their historical values include information from later dates.
 - Percentile scoring is relative to each series' own history. A structural shift, such as the post-2008 low-rate regime, changes what counts as "unusual".
 - There have been about 8 recessions since 1960. Any performance statistic rests on very few independent events.
 - Equity-crash modelling is disabled until a licensed long equity history is available.
 
-## Planned validation (Phase 3)
+## Recession-onset validation (Phase 3, implemented)
 
 - Recession-onset targets at 6 and 12 months, estimated on non-recession months only.
 - Labels are used only after their NBER announcement date.

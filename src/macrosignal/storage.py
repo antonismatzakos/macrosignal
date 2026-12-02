@@ -12,10 +12,12 @@ Layers (under data/, git-ignored):
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from typing import Any
 
 import duckdb
+import numpy as np
 import pandas as pd
 
 from macrosignal.paths import layer
@@ -62,6 +64,65 @@ def write_meta(name: str, payload: Any) -> None:
 def read_meta(name: str) -> Any | None:
     p = layer("meta") / f"{name}.json"
     return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+
+
+def _json_safe(x: Any) -> Any:
+    """Replace NaN/inf with None so metrics.json is valid JSON for non-Python readers."""
+    if isinstance(x, dict):
+        return {k: _json_safe(v) for k, v in x.items()}
+    if isinstance(x, list | tuple):
+        return [_json_safe(v) for v in x]
+    if isinstance(x, float | np.floating):
+        return float(x) if math.isfinite(x) else None
+    if x is pd.NaT:
+        return None
+    return x
+
+
+def save_model_artifacts(result) -> Path:
+    """Write a versioned model run to models/<version>/ and point models/latest.json at it."""
+    d = layer("models") / result.version
+    d.mkdir(parents=True, exist_ok=True)
+    for name, frame in (("predictions", result.predictions), ("explanations", result.explanations)):
+        tmp = d / f"{name}.parquet.tmp"
+        frame.to_parquet(tmp, index=False)
+        tmp.replace(d / f"{name}.parquet")
+    _atomic_write(d / "metrics.json", json.dumps(_json_safe(result.metrics), indent=2, default=str, allow_nan=False))
+    _atomic_write(layer("models") / "latest.json", json.dumps({"version": result.version}))
+    _prune_model_versions(keep=KEEP_MODEL_VERSIONS, current=result.version)
+    return d
+
+
+KEEP_MODEL_VERSIONS = 12
+
+
+def _atomic_write(path: Path, text: str) -> None:
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    tmp.replace(path)
+
+
+def _prune_model_versions(keep: int, current: str) -> None:
+    """Keep the current run plus the newest `keep - 1` others (version ids start with YYYYMMDD)."""
+    import shutil
+
+    others = sorted((p for p in layer("models").iterdir() if p.is_dir() and p.name != current), key=lambda p: p.name)
+    for p in others[: max(0, len(others) - (keep - 1))]:
+        shutil.rmtree(p, ignore_errors=True)
+
+
+def load_model_artifacts() -> tuple[dict, pd.DataFrame, pd.DataFrame] | None:
+    p = layer("models") / "latest.json"
+    if not p.exists():
+        return None
+    d = layer("models") / json.loads(p.read_text(encoding="utf-8"))["version"]
+    if not (d / "metrics.json").exists():
+        return None
+    return (
+        json.loads((d / "metrics.json").read_text(encoding="utf-8")),
+        pd.read_parquet(d / "predictions.parquet"),
+        pd.read_parquet(d / "explanations.parquet"),
+    )
 
 
 def connect() -> duckdb.DuckDBPyConnection:

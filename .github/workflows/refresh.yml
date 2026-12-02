@@ -1,7 +1,7 @@
 name: Data refresh
 
-# Data refresh, quality checks, features, scores. No model retraining here (Phase 3 adds a
-# separate retrain workflow). Outputs are uploaded as a private workflow artifact and are NOT
+# Data refresh, quality checks, features, scores. No model retraining here: see retrain.yml.
+# Outputs are uploaded as a private workflow artifact and are NOT
 # committed: several sources are third-party copyrighted (docs/research.md).
 
 on:
@@ -42,7 +42,9 @@ jobs:
           MACROSIGNAL_VINTAGES: ${{ vars.MACROSIGNAL_VINTAGES || '1' }}
         run: |
           if [ -z "$FRED_API_KEY" ]; then echo "::error::FRED_API_KEY secret is not set"; exit 1; fi
-          python -m macrosignal all ${{ inputs.full && '--full' || '' }}
+          python -m macrosignal refresh ${{ inputs.full && '--full' || '' }}
+          python -m macrosignal features
+          python -m macrosignal score
           python -m macrosignal health
       - name: Save data cache
         if: always()

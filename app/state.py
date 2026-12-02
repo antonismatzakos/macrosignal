@@ -15,14 +15,23 @@ SRC = Path(__file__).resolve().parents[1] / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from macrosignal.config import Registry, Settings, load_registry, load_settings  # noqa: E402
+from macrosignal.backtesting.walkforward import PROTOCOL_REVISION, run_backtest  # noqa: E402
+from macrosignal.config import Registry, Settings, load_model_settings, load_registry, load_settings  # noqa: E402
 from macrosignal.features.builder import build_features, latest_history  # noqa: E402
 from macrosignal.ingestion.pipeline import make_provider, refresh  # noqa: E402
 from macrosignal.ingestion.providers import SyntheticProvider  # noqa: E402
 from macrosignal.paths import data_dir  # noqa: E402
 from macrosignal.reporting.health import series_health  # noqa: E402
 from macrosignal.scoring.composite import score_panel  # noqa: E402
-from macrosignal.storage import read_frame, read_meta, read_observations, write_frame  # noqa: E402
+from macrosignal.storage import (  # noqa: E402
+    load_model_artifacts,
+    read_frame,
+    read_meta,
+    read_observations,
+    save_model_artifacts,
+    write_frame,
+    write_meta,
+)
 
 REFRESH_TTL_HOURS = 12
 
@@ -41,6 +50,24 @@ class AppState:
     validation: dict | None
     synthetic: bool
     mode_note: str
+    models: tuple[dict, pd.DataFrame, pd.DataFrame] | None = None
+    model_note: str = ""
+
+
+def selection_years(proto: dict) -> tuple[str, str]:
+    """('1985-1999', '2000') from the run's own protocol, not hard-coded."""
+    return f"{proto['eval_start'][:4]}-{proto['selection_end'][:4]}", str(int(proto["selection_end"][:4]) + 1)
+
+
+def models_verdict(models: tuple[dict, pd.DataFrame, pd.DataFrame] | None) -> str:
+    if models is None:
+        return "recession models: no current backtest"
+    if models[0]["protocol"].get("synthetic"):
+        return "recession models: synthetic demo data, results meaningless"
+    passed = [h for h, v in models[0]["horizons"].items() if v["acceptance"]["passed"]]
+    if not passed:
+        return "recession models experimental (failed pre-registered test)"
+    return f"recession models experimental (passed pre-registered test at {', '.join(passed)}m)"
 
 
 def _secrets_to_env() -> None:
@@ -53,18 +80,80 @@ def _secrets_to_env() -> None:
 
 
 def _pipeline(registry: Registry, settings: Settings, provider) -> None:
+    """Refresh and score; re-run the model backtest only when the stored one is missing or out of date.
+
+    In practice that means once per new month of data (or after a failure/code change), not on every refresh.
+    """
     refresh(provider, registry)
     feats = build_features(read_observations(), registry, settings)
     write_frame(feats, "features", "features")
     scores, contribs = score_panel(feats, registry, settings)
     write_frame(scores, "scores", "scores")
     write_frame(contribs, "scores", "contributions")
+    if _check_models(scores)[0] is not None:
+        return
+    try:  # model backtest is optional for the dashboard; failures must not block monitoring
+        res = run_backtest(feats, scores, read_observations(), settings, load_model_settings())
+        save_model_artifacts(res)
+        write_meta("backtest_status", {"at": _now(), "error": None})
+    except Exception as exc:  # noqa: BLE001
+        write_meta("backtest_status", {"at": _now(), "error": f"{type(exc).__name__}: {exc}"})
+
+
+def _now() -> str:
+    return pd.Timestamp.now(tz="UTC").isoformat(timespec="seconds")
+
+
+def _ts(x) -> pd.Timestamp:
+    """Parse a stored run timestamp as UTC (older files wrote naive UTC-container times)."""
+    t = pd.Timestamp(x)
+    return t.tz_localize("UTC") if t.tzinfo is None else t.tz_convert("UTC")
+
+
+def _check_models(scores: pd.DataFrame | None):
+    """(artefacts, "") if the stored model run matches the data being shown, else (None, reason)."""
+    try:
+        models = load_model_artifacts()
+        if models is None:
+            return None, ""
+        proto = models[0]["protocol"]
+        if proto.get("revision") != PROTOCOL_REVISION:
+            return None, "Stored model results were made by an older version of the evaluation code and are hidden."
+        last_model = pd.Timestamp(proto["last_asof"]).to_period("M")
+    except Exception as exc:  # noqa: BLE001 - a corrupt artefact must never take down monitoring
+        return None, f"Stored model results could not be read ({type(exc).__name__}) and are hidden."
+    if scores is not None and not scores.empty:
+        asof = pd.to_datetime(scores["asof"])
+        month_ends = asof[asof.dt.is_month_end]  # models forecast from month-ends only
+        if not month_ends.empty and last_model < month_ends.max().to_period("M"):
+            return None, (
+                f"Stored model results end {last_model} but the data runs to {month_ends.max().to_period('M')}; "
+                "they are hidden until the models are re-run (python -m macrosignal backtest)."
+            )
+    return models, ""
+
+
+def _current_models(scores: pd.DataFrame | None, refresh_log: dict | None):
+    """Model artefacts to show, and a note explaining why they are hidden or how current they are."""
+    status = read_meta("backtest_status") or {}
+    models, reason = _check_models(scores)
+    if status.get("error") and (models is None or _ts(status["at"]) > _ts(models[0]["protocol"]["trained_at"])):
+        return None, f"The latest model backtest failed ({status['error']}); no model results are shown."
+    if models is None:
+        return None, reason
+    trained = models[0]["protocol"]["trained_at"]
+    if refresh_log and refresh_log.get("refreshed_at") and _ts(refresh_log["refreshed_at"]) > _ts(trained):
+        return models, (
+            f"Models were trained on {trained[:10]}; the data has been refreshed since. The app re-runs the "
+            "backtest when a new month of data arrives, so revisions within the month are not yet reflected."
+        )
+    return models, ""
 
 
 def _is_old(log: dict | None) -> bool:
     if not log:
         return True
-    age = pd.Timestamp.now(tz=None) - pd.Timestamp(log["refreshed_at"])
+    age = pd.Timestamp.now(tz="UTC") - _ts(log["refreshed_at"])
     return age > pd.Timedelta(hours=REFRESH_TTL_HOURS)
 
 
@@ -89,24 +178,33 @@ def load_state() -> AppState:
         # Never mix demo data into the real data directory.
         demo_dir = Path(tempfile.gettempdir()) / "macrosignal_demo"
         os.environ["MACROSIGNAL_DATA_DIR"] = str(demo_dir)
-        if read_frame("scores", "scores") is None:
+        demo_scores = read_frame("scores", "scores")
+        demo_failed = bool(
+            (read_meta("backtest_status") or {}).get("error")
+        )  # don't retry a failing demo on every load
+        if demo_scores is None or (_check_models(demo_scores)[0] is None and not demo_failed):
             _pipeline(registry, settings, SyntheticProvider())
         note = note or "No real data source configured (FRED_API_KEY not set)."
 
     obs = read_observations()
+    scores = read_frame("scores", "scores")
+    refresh_log = read_meta("refresh_log")
+    models, model_note = _current_models(scores, refresh_log)
     return AppState(
         registry=registry,
         settings=settings,
         observations=obs,
         features=read_frame("features", "features"),
-        scores=read_frame("scores", "scores"),
+        scores=scores,
         contributions=read_frame("scores", "contributions"),
         history=latest_history(obs, registry),
         health=series_health(obs, registry, settings),
-        refresh_log=read_meta("refresh_log"),
+        refresh_log=refresh_log,
         validation=read_meta("validation"),
         synthetic=synthetic,
         mode_note=note + f" Data directory: {data_dir()}",
+        models=models,
+        model_note=model_note,
     )
 
 

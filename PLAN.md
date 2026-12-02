@@ -44,7 +44,7 @@ false-positive notes; unverified claims are marked.
 | Dashboard | Overview, Indicators, Backtesting (Phase 3 placeholder + descriptive history), Explainability (contributions), Methodology, Data health; dark theme, Plotly, NBER shading. |
 | Tests + CI | PyTest suite on synthetic fixtures; GitHub Actions test workflow. |
 
-## Phase 3 — Quantitative validation ⬜
+## Phase 3 — Quantitative validation ✅ (pending review)
 
 - Recession-onset target (6m, 12m), excluding in-recession months, label availability using NBER announcement dates.
 - Expanding-window walk-forward with purge gap = horizon; model selection period vs final evaluation period (proposed: select ≤ 1999, evaluate 2000–present; to be fixed before any results are viewed).
@@ -53,6 +53,30 @@ false-positive notes; unverified claims are marked.
 - Metrics: precision, recall, ROC-AUC, PR-AUC, Brier, calibration, false alarms, missed events, lead time, event-level detection; bootstrap-free honest reporting of the ~6 independent recessions.
 - Validate or revise risk bands against historical score distribution.
 - ✅ ALFRED vintage ingestion (done 2026-12-02 with the API key; see research D-1/D-2).
+
+### Pre-registered protocol (written 2026-12-02, before any model was fitted or any result was seen)
+
+- **Target.** `onset_h(t) = 1` if an NBER recession starts in months t+1 … t+h. Rows where month t is itself in recession are excluded. The truth used for scoring is the latest NBER chronology.
+- **Label availability.** At refit date T, a training row t may be used only if t + h + 12 months ≤ T. A positive row may be used earlier, once its peak has been announced (the announcement dates are in `config/settings.yaml`). Peaks before 1980 are assumed to have been announced 12 months after the fact. The h-month gap also serves as the purge for overlapping horizons.
+- **Features.** Only indicators with history back to about 1971 are used, so that the 1970s and 1980s events can be learned from. These are the yield curve (level and months inverted in the last 24), the real fed funds rate, the Baa spread (level and 6-month change), NFCI, Sahm, claims, payrolls, industrial production and permits. VIX, STLFSI4 and SLOOS start too late and are left out of the models. All features are point-in-time values taken from the feature panel.
+- **Walk-forward.** Expanding window, refit every January, predictions for each month-end. The selection period has forecast dates 1985-01 to 1999-12. The final test period runs from 2000-01 to the last date whose outcome is known. Nothing in the final period is used for any choice.
+- **Choices made on the selection period only.**
+  - The logistic L2 strength C, from {0.01, 0.1, 1}, chosen by Brier score.
+  - The alarm threshold for each model, set to maximise F1 on selection-period predictions.
+  - Whether LightGBM is admitted: only if its selection-period Brier beats the selected logistic model.
+- **No class reweighting.** Probabilities are kept unweighted so they stay interpretable. There is no post-hoc recalibration either: too few events.
+- **Acceptance for showing a probability on the Overview, labelled "experimental".** The selected model must have, on the final test period, Brier skill > 0 against the event-rate baseline AND detect at least 2 of the 3 final-period recessions (2001, 2008, 2020) within its horizon. Otherwise the app stays monitoring-only.
+
+### Phase 3 results (2026-12-02, ALFRED vintages; details in docs/model_card.md)
+
+- The selected model, regularised logistic with C=0.1, was chosen on 1985–1999 for both horizons. LightGBM was **not admitted** because it did not beat the logistic model on the selection period.
+- Final test (2000 onward):
+  - 6m: ROC-AUC 0.79, Brier skill −0.79, 2 of 3 onsets detected (missed 2020). Test ends 2025-05.
+  - 12m: ROC-AUC 0.83, Brier skill −0.46, 2 of 3 onsets detected (missed 2020). Test ends 2024-11.
+- These figures follow an independent review that fixed three implementation errors against the protocol: a horizon-length purge before the selection/test split, test labels scored only once confirmed (same rule as training labels), and each onset counted in one period only. No choice changed; the first run gave AUC 0.76/0.79 and Brier skill −0.87/−0.79.
+- **Acceptance failed at both horizons, so the app stays monitoring-only.** The models rank risk reasonably well but their probabilities are overconfident. The main causes are the 2022–2024 inversion that has not been followed by a recession, and the months after the 2020 recession.
+- Risk bands, checked descriptively over all expansion months, show onset-within-12-months rates of Low 2%, Moderate 16% and Elevated 51% (counting only labels NBER has confirmed). High and Severe readings almost only occur during recessions (7 expansion months in total). The bands are kept as they are; re-tuning them on this table would be in-sample fitting.
+- Equity crash model (B): still blocked on licensed data. Systemic stress (C): stays indicator-based.
 
 ## Phase 4 — Production readiness ⬜
 
