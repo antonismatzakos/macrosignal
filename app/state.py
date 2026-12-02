@@ -15,7 +15,7 @@ SRC = Path(__file__).resolve().parents[1] / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from macrosignal.backtesting.walkforward import run_backtest  # noqa: E402
+from macrosignal.backtesting.walkforward import PROTOCOL_REVISION, run_backtest  # noqa: E402
 from macrosignal.config import Registry, Settings, load_model_settings, load_registry, load_settings  # noqa: E402
 from macrosignal.features.builder import build_features, latest_history  # noqa: E402
 from macrosignal.ingestion.pipeline import make_provider, refresh  # noqa: E402
@@ -30,6 +30,7 @@ from macrosignal.storage import (  # noqa: E402
     read_observations,
     save_model_artifacts,
     write_frame,
+    write_meta,
 )
 
 REFRESH_TTL_HOURS = 12
@@ -61,6 +62,8 @@ def selection_years(proto: dict) -> tuple[str, str]:
 def models_verdict(models: tuple[dict, pd.DataFrame, pd.DataFrame] | None) -> str:
     if models is None:
         return "recession models: no current backtest"
+    if models[0]["protocol"].get("synthetic"):
+        return "recession models: synthetic demo data, results meaningless"
     passed = [h for h, v in models[0]["horizons"].items() if v["acceptance"]["passed"]]
     if not passed:
         return "recession models experimental (failed pre-registered test)"
@@ -76,39 +79,67 @@ def _secrets_to_env() -> None:
         pass
 
 
-def _pipeline(registry: Registry, settings: Settings, provider) -> str | None:
-    """Refresh, score and backtest. Returns the backtest error, if any (monitoring still proceeds)."""
+def _pipeline(registry: Registry, settings: Settings, provider) -> None:
+    """Refresh and score; re-run the model backtest only when the stored one is missing or out of date.
+
+    Models are otherwise retrained monthly by the retrain workflow, not on every data refresh.
+    """
     refresh(provider, registry)
     feats = build_features(read_observations(), registry, settings)
     write_frame(feats, "features", "features")
     scores, contribs = score_panel(feats, registry, settings)
     write_frame(scores, "scores", "scores")
     write_frame(contribs, "scores", "contributions")
+    if _check_models(scores)[0] is not None:
+        return
     try:  # model backtest is optional for the dashboard; failures must not block monitoring
         res = run_backtest(feats, scores, read_observations(), settings, load_model_settings())
         save_model_artifacts(res)
+        write_meta("backtest_status", {"at": _now(), "error": None})
     except Exception as exc:  # noqa: BLE001
-        return f"{type(exc).__name__}: {exc}"
-    return None
+        write_meta("backtest_status", {"at": _now(), "error": f"{type(exc).__name__}: {exc}"})
 
 
-def _current_models(backtest_error: str | None, scores: pd.DataFrame | None):
-    """Model artefacts only if they belong to the data being shown; otherwise None and a reason."""
-    if backtest_error:
-        return None, f"The model backtest failed on the latest data ({backtest_error}); no model results are shown."
-    models = load_model_artifacts()
-    if models is None or scores is None or scores.empty:
-        return models, ""
-    asof = pd.to_datetime(scores["asof"])
-    month_ends = asof[asof.dt.is_month_end]  # models forecast from month-ends only
-    if month_ends.empty:
-        return models, ""
-    last_scores = month_ends.max().to_period("M")
-    last_model = pd.Timestamp(models[0]["protocol"]["last_asof"]).to_period("M")
-    if last_model < last_scores:
-        return None, (
-            f"Stored model results end {last_model} but the data runs to {last_scores}; "
-            "they are hidden until the models are re-run (python -m macrosignal backtest)."
+def _now() -> str:
+    return pd.Timestamp.now(tz=None).isoformat(timespec="seconds")
+
+
+def _check_models(scores: pd.DataFrame | None):
+    """(artefacts, "") if the stored model run matches the data being shown, else (None, reason)."""
+    try:
+        models = load_model_artifacts()
+        if models is None:
+            return None, ""
+        proto = models[0]["protocol"]
+        if proto.get("revision") != PROTOCOL_REVISION:
+            return None, "Stored model results were made by an older version of the evaluation code and are hidden."
+        last_model = pd.Timestamp(proto["last_asof"]).to_period("M")
+    except Exception as exc:  # noqa: BLE001 - a corrupt artefact must never take down monitoring
+        return None, f"Stored model results could not be read ({type(exc).__name__}) and are hidden."
+    if scores is not None and not scores.empty:
+        asof = pd.to_datetime(scores["asof"])
+        month_ends = asof[asof.dt.is_month_end]  # models forecast from month-ends only
+        if not month_ends.empty and last_model < month_ends.max().to_period("M"):
+            return None, (
+                f"Stored model results end {last_model} but the data runs to {month_ends.max().to_period('M')}; "
+                "they are hidden until the models are re-run (python -m macrosignal backtest)."
+            )
+    return models, ""
+
+
+def _current_models(scores: pd.DataFrame | None, refresh_log: dict | None):
+    """Model artefacts to show, and a note explaining why they are hidden or how current they are."""
+    status = read_meta("backtest_status") or {}
+    models, reason = _check_models(scores)
+    if status.get("error") and (models is None or status["at"] > models[0]["protocol"]["trained_at"]):
+        return None, f"The latest model backtest failed ({status['error']}); no model results are shown."
+    if models is None:
+        return None, reason
+    trained = models[0]["protocol"]["trained_at"]
+    if refresh_log and str(refresh_log.get("refreshed_at", "")) > trained:
+        return models, (
+            f"Models were trained on {trained[:10]} (monthly retrain); the data has been refreshed since, "
+            "so recent revisions are not yet reflected in the model results."
         )
     return models, ""
 
@@ -128,11 +159,10 @@ def load_state() -> AppState:
     log = read_meta("refresh_log")
     have_real = read_frame("scores", "scores") is not None and log is not None and not log.get("is_synthetic", True)
 
-    backtest_error = None
     provider = make_provider(settings)
     if provider is not None and (not have_real or _is_old(log)):
         try:
-            backtest_error = _pipeline(registry, settings, provider)
+            _pipeline(registry, settings, provider)
             have_real = True
         except Exception as exc:  # provider outage: fall back to whatever exists
             note = f"Refresh failed ({type(exc).__name__}); showing previously stored data if any."
@@ -142,13 +172,15 @@ def load_state() -> AppState:
         # Never mix demo data into the real data directory.
         demo_dir = Path(tempfile.gettempdir()) / "macrosignal_demo"
         os.environ["MACROSIGNAL_DATA_DIR"] = str(demo_dir)
-        if read_frame("scores", "scores") is None:
-            backtest_error = _pipeline(registry, settings, SyntheticProvider())
+        demo_scores = read_frame("scores", "scores")
+        if demo_scores is None or _check_models(demo_scores)[0] is None:
+            _pipeline(registry, settings, SyntheticProvider())
         note = note or "No real data source configured (FRED_API_KEY not set)."
 
     obs = read_observations()
     scores = read_frame("scores", "scores")
-    models, model_note = _current_models(backtest_error, scores)
+    refresh_log = read_meta("refresh_log")
+    models, model_note = _current_models(scores, refresh_log)
     return AppState(
         registry=registry,
         settings=settings,
@@ -158,7 +190,7 @@ def load_state() -> AppState:
         contributions=read_frame("scores", "contributions"),
         history=latest_history(obs, registry),
         health=series_health(obs, registry, settings),
-        refresh_log=read_meta("refresh_log"),
+        refresh_log=refresh_log,
         validation=read_meta("validation"),
         synthetic=synthetic,
         mode_note=note + f" Data directory: {data_dir()}",

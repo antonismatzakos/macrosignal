@@ -75,7 +75,7 @@ false-positive notes; unverified claims are marked.
   - 12m: ROC-AUC 0.83, Brier skill −0.46, 2 of 3 onsets detected (missed 2020). Test ends 2024-11.
 - These figures follow an independent review that fixed three implementation errors against the protocol: a horizon-length purge before the selection/test split, test labels scored only once confirmed (same rule as training labels), and each onset counted in one period only. No choice changed; the first run gave AUC 0.76/0.79 and Brier skill −0.87/−0.79.
 - **Acceptance failed at both horizons, so the app stays monitoring-only.** The models rank risk reasonably well but their probabilities are overconfident. The main causes are the 2022–2024 inversion that has not been followed by a recession, and the months after the 2020 recession.
-- Risk bands, checked descriptively over all expansion months, show onset-within-12-months rates of Low 2%, Moderate 15% and Elevated 51%. High and Severe readings almost only occur during recessions (7 expansion months in total). The bands are kept as they are; re-tuning them on this table would be in-sample fitting.
+- Risk bands, checked descriptively over all expansion months, show onset-within-12-months rates of Low 2%, Moderate 16% and Elevated 51% (counting only labels NBER has confirmed). High and Severe readings almost only occur during recessions (7 expansion months in total). The bands are kept as they are; re-tuning them on this table would be in-sample fitting.
 - Equity crash model (B): still blocked on licensed data. Systemic stress (C): stays indicator-based.
 
 ## Phase 4 — Production readiness ⬜

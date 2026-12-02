@@ -160,6 +160,18 @@ MODEL_LABELS = {
 }
 
 
+def _needed(proto: dict) -> str:
+    a = proto.get("acceptance") or {}
+    if not a:
+        return "acceptance thresholds not recorded"
+    return f"needed skill > {a['min_brier_skill']:g} and at least {a['min_events_detected']} detected"
+
+
+def _onsets(H: dict, sel: str, period: str) -> str:
+    ev = [e["onset"][:4] for e in H["models"].get(sel, {}).get(period, {}).get("events", [])]
+    return f"{len(ev)} recession{'s' if len(ev) != 1 else ''}" + (f" ({', '.join(ev)})" if ev else "")
+
+
 def _fmt(x, spec: str) -> str:
     return "n/a" if x is None or x != x else format(x, spec)
 
@@ -188,12 +200,14 @@ def models_section(state: AppState) -> None:
         if acc["passed"]
         else "<b>Failed</b> the pre-registered acceptance test, so no probability is shown on the Overview"
     )
+    if state.model_note:
+        st.caption(state.model_note)
     if proto.get("synthetic"):
         banner("<b>These results come from SYNTHETIC data and say nothing about real recessions.</b>", "synth")
     banner(
         f"Selected on {sel_years} data only: <b>{_label(sel)}</b>. {verdict} "
         f"(final test {test_start}+: Brier skill vs event rate {_fmt(acc['brier_skill'], '+.2f')}, "
-        f"recessions detected {acc['events_detected']}/{acc['events_total']}; needed skill > 0 and at least 2 detected). "
+        f"recessions detected {acc['events_detected']}/{acc['events_total']}; {_needed(proto)}). "
         f"Walk-forward, expanding window, refit each January, labels used only once NBER had announced them. "
         f"Trained {proto['trained_at'][:10]}, version {metrics['version']}.",
         "info" if acc["passed"] else "warn",
@@ -266,9 +280,10 @@ def models_section(state: AppState) -> None:
     comp = H.get("composite_score", {})
     if comp:
         st.caption(
-            f"Composite risk score as a ranking signal for the same target: ROC-AUC {comp['selection']['roc_auc']:.2f} "
-            f"(selection), {comp['test']['roc_auc']:.2f} (final test). Selection-period statistics rest on a single "
-            f"recession (1990); the final test has three (2001, 2008, 2020)."
+            f"Composite risk score as a ranking signal for the same target: ROC-AUC "
+            f"{_fmt(comp.get('selection', {}).get('roc_auc'), '.2f')} (selection), "
+            f"{_fmt(comp.get('test', {}).get('roc_auc'), '.2f')} (final test). Selection-period statistics rest on "
+            f"{_onsets(H, sel, 'selection')}; the final test has {_onsets(H, sel, 'test')}."
         )
 
     a, b = st.columns(2)

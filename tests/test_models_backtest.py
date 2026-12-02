@@ -185,3 +185,48 @@ def test_metrics_json_is_strict(synthetic_panel, settings):
     text = (d / "metrics.json").read_text(encoding="utf-8")
     json.loads(text, parse_constant=lambda c: (_ for _ in ()).throw(ValueError(c)))
     assert pd.read_parquet(d / "predictions.parquet")["period"].notna().all()
+
+
+def test_band_validation_ignores_unconfirmed_labels(settings):
+    from macrosignal.backtesting.walkforward import band_validation
+
+    ms = load_model_settings().model_copy(update={"horizons": [12]})
+    idx = pd.to_datetime(["2020-12-31", "2025-06-30"])
+    data = pd.DataFrame(
+        {"composite": [50.0, 50.0], "in_recession": [False, False], "onset_12": [0, 0], "onset_month_12": [None, None]},
+        index=idx,
+    )
+    bv = {r["band"]: r for r in band_validation(data, settings, ms, {}, pd.Timestamp("2026-11-30"))}
+    elevated = next(r for b, r in bv.items() if r["months"] == 2)
+    # 2025-06 + 12m horizon + 12m confirmation runs past 2026-11, so only the 2020 label counts
+    assert elevated["onset_months_12m"] == 0 and elevated["onset_rate_12m"] == 0.0
+    data.loc["2025-06-30", "onset_12"] = 1  # a provisional positive without an announcement is not counted either
+    bv2 = band_validation(data, settings, ms, {}, pd.Timestamp("2026-11-30"))
+    assert next(r for r in bv2 if r["months"] == 2)["onset_months_12m"] == 0
+
+
+def test_model_settings_reject_empty_grids():
+    import pydantic
+
+    base = load_model_settings().model_dump()
+    for key in ("logistic_C_grid", "horizons", "features"):
+        bad = {**base, key: []}
+        with pytest.raises(pydantic.ValidationError):
+            type(load_model_settings()).model_validate(bad)
+
+
+def test_model_versions_are_pruned_and_written_atomically(synthetic_panel, settings):
+    from macrosignal import storage
+
+    obs, feats, scores = synthetic_panel
+    ms = load_model_settings().model_copy(
+        update={"eval_start": "1985-01-31", "selection_end": "1997-12-31", "min_training_positives": 3}
+    )
+    res = run_backtest(feats, scores, obs, settings, ms)
+    models = storage.layer("models")
+    for i in range(storage.KEEP_MODEL_VERSIONS + 3):
+        (models / f"old-{i:02d}").mkdir(parents=True, exist_ok=True)
+    storage.save_model_artifacts(res)
+    dirs = [p for p in models.iterdir() if p.is_dir()]
+    assert len(dirs) == storage.KEEP_MODEL_VERSIONS and (models / res.version).is_dir()
+    assert not list(models.rglob("*.tmp"))

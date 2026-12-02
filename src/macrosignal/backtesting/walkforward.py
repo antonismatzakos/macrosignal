@@ -29,6 +29,10 @@ from macrosignal.models.targets import (
 
 logger = get_logger(__name__)
 
+# Bump when the evaluation logic changes so the app ignores artefacts made by older code.
+# 2: horizon purge before the selection/test split, confirmed test labels, one period per onset.
+PROTOCOL_REVISION = 2
+
 
 def design_matrix(features: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
     """Wide matrix (month-end as-of dates x '<indicator>.<column>') from the long feature panel."""
@@ -179,7 +183,7 @@ def run_backtest(
     for h in ms.horizons:
         metrics["horizons"][str(h)] = _evaluate(P[P["horizon"] == h], data, onsets, h, ms)
     if "composite" in data.columns:
-        metrics["band_validation"] = band_validation(data, settings, ms.horizons)
+        metrics["band_validation"] = band_validation(data, settings, ms, announced, last_asof)
     explanations, live = _final_fit(data, announced, ms, metrics, last_asof)
     metrics["live"] = live
     metrics["protocol"] = {
@@ -190,6 +194,8 @@ def run_backtest(
         "last_asof": str(last_asof.date()),
         "data_vintage_mode": bool((observations["availability_method"] == "vintage").any()),
         "synthetic": bool(observations["is_synthetic"].any()),
+        "acceptance": ms.acceptance,
+        "revision": PROTOCOL_REVISION,
     }
     data_hash = hashlib.sha1(pd.util.hash_pandas_object(data, index=True).to_numpy().tobytes()).hexdigest()
     metrics["protocol"]["data_fingerprint"] = data_hash[:12]
@@ -199,15 +205,32 @@ def run_backtest(
     return BacktestResult(P, metrics, explanations, version)
 
 
-def band_validation(data: pd.DataFrame, settings: Settings, horizons: list[int]) -> list[dict]:
-    """Descriptive: how often a recession started within h months, by composite band (expansion months)."""
+def _confirmed_labels(data: pd.DataFrame, h: int, as_of: pd.Timestamp, announced, ms: ModelSettings) -> pd.Series:
+    """onset_h where the label was confirmed by `as_of` (same rule as training labels), else NaN."""
+    y = data[f"onset_{h}"]
+    ok = [
+        pd.notna(v)
+        and label_usable(t, h, int(v), o if pd.notna(o) else None, as_of, announced, ms.label_confirmation_months)
+        for t, v, o in zip(data.index, y, data[f"onset_month_{h}"], strict=True)
+    ]
+    return y.where(np.array(ok, dtype=bool))
+
+
+def band_validation(
+    data: pd.DataFrame, settings: Settings, ms: ModelSettings, announced, last_asof: pd.Timestamp
+) -> list[dict]:
+    """Descriptive: how often a recession started within h months, by composite band (expansion months).
+
+    Only labels confirmed as of the latest data count, so recent provisional NBER zeros are excluded.
+    """
     rows = []
     d = data[~data["in_recession"] & data["composite"].notna()]
+    labels = {h: _confirmed_labels(d, h, last_asof, announced, ms) for h in ms.horizons}
     for b in settings.scoring.bands:
-        sel = d[(d["composite"] >= b.lower) & ((d["composite"] < b.upper) | (b.upper == 100))]
-        row = {"band": b.name, "months": len(sel)}
-        for h in horizons:
-            y = sel[f"onset_{h}"].dropna()
+        mask = (d["composite"] >= b.lower) & ((d["composite"] < b.upper) | (b.upper == 100))
+        row = {"band": b.name, "months": int(mask.sum())}
+        for h in ms.horizons:
+            y = labels[h][mask].dropna()
             row[f"onset_rate_{h}m"] = float(y.mean()) if len(y) else None
             row[f"onset_months_{h}m"] = int(y.sum()) if len(y) else 0
         rows.append(row)
@@ -314,7 +337,7 @@ def _final_fit(data: pd.DataFrame, announced, ms: ModelSettings, metrics: dict, 
     expl = []
     for h in ms.horizons:
         ch = metrics["horizons"][str(h)]["choices"]
-        tr = _training_rows(data, h, last_asof + pd.Timedelta(days=1), announced, ms)
+        tr = _training_rows(data, h, last_asof, announced, ms)  # same cutoff as assign_periods
         y = tr[f"onset_{h}"].astype(int).to_numpy()
         live[str(h)] = {
             "asof": str(latest.index[0].date()) if len(latest) else None,

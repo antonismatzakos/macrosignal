@@ -165,15 +165,15 @@ def load_settings(path: Path | None = None) -> Settings:
 
 
 class ModelSettings(_Strict):
-    horizons: list[int]
-    features: list[str]
+    horizons: list[int] = Field(min_length=1)
+    features: list[str] = Field(min_length=1)
     yield_curve_feature: str
     eval_start: str
     selection_end: str
     refit_month: int = Field(ge=1, le=12)
     label_confirmation_months: int = Field(ge=0)
     pre1980_announcement_lag_months: int = Field(ge=0)
-    logistic_C_grid: list[float]
+    logistic_C_grid: list[float] = Field(min_length=1)
     min_training_positives: int = Field(ge=1)
     lightgbm: dict
     acceptance: dict
