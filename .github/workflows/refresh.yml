@@ -31,7 +31,7 @@ jobs:
           pip install -r requirements.txt
           pip install -e . --no-deps
       - name: Restore previous data
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: data
           key: macrosignal-data-${{ github.run_id }}
@@ -54,7 +54,7 @@ jobs:
         run: python -c "from macrosignal.storage import scrub_meta; scrub_meta()"
       - name: Save data cache
         if: always() && steps.scrub.outcome == 'success'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: data
           key: macrosignal-data-${{ github.run_id }}
