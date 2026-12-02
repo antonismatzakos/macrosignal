@@ -44,8 +44,8 @@ class ClientError(ProviderError):
 
 
 # "api_key" then up to 8 separator characters (=, %3D, %253D, quotes, colons, JSON escapes), then the key
-# (FRED keys are alphanumeric). Only the key itself is replaced; surrounding text is kept.
-_SECRET_PARAM = re.compile(r"(api_key(?:%(?:25)?3D|[^A-Za-z0-9*]){1,8})[A-Za-z0-9]+", re.IGNORECASE)
+# (FRED keys are 32 alphanumeric characters; 16+ required so redaction is idempotent and avoids short words).
+_SECRET_PARAM = re.compile(r"(api_key(?:%(?:25)?3D|[^A-Za-z0-9*]){1,8})[A-Za-z0-9]{16,}", re.IGNORECASE)
 
 
 def redact(text: object) -> str:

@@ -233,6 +233,8 @@ def test_redaction_handles_encodings_and_keeps_json_valid(monkeypatch):
     ):
         assert k not in redact(text), text
     assert redact(f"api_key={k}\nCaused by X") == "api_key=***\nCaused by X"
+    once = redact(f"url: /obs%3Fapi_key%3D{k} params={{'api_key': '{k}'}} more")
+    assert redact(once) == once and once.endswith(" more")  # idempotent, surrounding text kept
     write_meta("t", {"m": f'Invalid URL "https://x/?api_key={k}"', "n": [f"api_key={k}"]})
     got = read_meta("t")  # must still be valid JSON
     assert k not in json.dumps(got) and got["m"].endswith('api_key=***"')
