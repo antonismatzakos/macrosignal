@@ -110,8 +110,10 @@ def cmd_backtest() -> int:
         print("No features; run features first.", file=sys.stderr)
         return 2
     reg = load_registry()
-    if _mode_mismatch(frame_mode(feats), "Features", reg) or _mode_mismatch(
-        frame_mode(read_frame("scores", "scores")), "Scores", reg, "score"
+    if (
+        _mode_mismatch(log_mode(read_meta("refresh_log")), "Processed observations", reg, "refresh")
+        or _mode_mismatch(frame_mode(feats), "Features", reg)
+        or _mode_mismatch(frame_mode(read_frame("scores", "scores")), "Scores", reg, "score")
     ):
         return 2
     try:

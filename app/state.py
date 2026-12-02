@@ -76,7 +76,8 @@ def _secrets_to_env() -> None:
     try:
         for k in ("FRED_API_KEY", "MACROSIGNAL_ALLOW_CSV", "MACROSIGNAL_VINTAGES", "MACROSIGNAL_RESTRICTED_SOURCES"):
             if k in st.secrets and not os.environ.get(k):
-                os.environ[k] = str(st.secrets[k])
+                v = st.secrets[k]
+                os.environ[k] = ("1" if v else "0") if isinstance(v, bool) else str(v)  # TOML true -> "1"
     except Exception:  # no secrets file is normal locally
         pass
 
