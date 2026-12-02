@@ -1,0 +1,6 @@
+-r requirements.txt
+pytest>=8.0
+ruff>=0.4
+# Phase 3 modelling (not needed by the MVP app)
+lightgbm>=4.3
+shap>=0.45

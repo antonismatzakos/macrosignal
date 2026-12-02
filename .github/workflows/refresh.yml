@@ -1,0 +1,60 @@
+name: Data refresh
+
+# Data refresh, quality checks, features, scores. No model retraining here (Phase 3 adds a
+# separate retrain workflow). Outputs are uploaded as a private workflow artifact and are NOT
+# committed: several sources are third-party copyrighted (docs/research.md).
+
+on:
+  schedule:
+    - cron: "30 13 * * 1-5"   # weekdays 13:30 UTC, after most US morning releases
+  workflow_dispatch:
+    inputs:
+      full:
+        description: "Full re-download instead of incremental"
+        type: boolean
+        default: false
+
+concurrency:
+  group: data-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: |
+          pip install -r requirements.txt
+          pip install -e . --no-deps
+      - name: Restore previous data
+        uses: actions/cache/restore@v4
+        with:
+          path: data
+          key: macrosignal-data-${{ github.run_id }}
+          restore-keys: macrosignal-data-
+      - name: Refresh, validate, build features and scores
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          MACROSIGNAL_VINTAGES: ${{ vars.MACROSIGNAL_VINTAGES || '1' }}
+        run: |
+          if [ -z "$FRED_API_KEY" ]; then echo "::error::FRED_API_KEY secret is not set"; exit 1; fi
+          python -m macrosignal all ${{ inputs.full && '--full' || '' }}
+          python -m macrosignal health
+      - name: Save data cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data
+          key: macrosignal-data-${{ github.run_id }}
+      - name: Upload outputs (private artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: macrosignal-data
+          path: |
+            data/scores
+            data/meta
+          retention-days: 14

@@ -1,0 +1,39 @@
+# Global settings. Environment variables override where noted.
+start_date: "1960-01-31"          # first forecast date in the monthly grid
+min_history_months: 60            # expanding percentile needs this many monthly points before scoring
+
+scoring:
+  bands:                          # provisional display conventions, NOT probabilities
+    - {name: Low, lower: 0, upper: 20}
+    - {name: Moderate, lower: 20, upper: 40}
+    - {name: Elevated, lower: 40, upper: 60}
+    - {name: High, lower: 60, upper: 80}
+    - {name: Severe, lower: 80, upper: 100}
+  min_category_coverage: 4        # of the enabled categories
+  min_weight_coverage: 0.70       # share of indicator weight with valid, fresh data
+
+staleness_days:                   # max age of the latest available observation at the as-of date
+  D: 10
+  W: 21
+  M: 75
+  Q: 150
+
+refresh:
+  max_retries: 4
+  backoff_seconds: 2.0
+  timeout_seconds: 60
+
+# NBER announcement dates (verified 2026-12-01, docs/research.md 1.1). Used in Phase 3 label availability.
+nber_announcements:
+  - {turning_point: "1980-01", type: peak,   announced: "1980-06-03"}
+  - {turning_point: "1980-07", type: trough, announced: "1981-07-08"}
+  - {turning_point: "1981-07", type: peak,   announced: "1982-01-06"}
+  - {turning_point: "1982-11", type: trough, announced: "1983-07-08"}
+  - {turning_point: "1990-07", type: peak,   announced: "1991-04-25"}
+  - {turning_point: "1991-03", type: trough, announced: "1992-12-22"}
+  - {turning_point: "2001-03", type: peak,   announced: "2001-11-26"}
+  - {turning_point: "2001-11", type: trough, announced: "2003-07-17"}
+  - {turning_point: "2007-12", type: peak,   announced: "2008-12-01"}
+  - {turning_point: "2009-06", type: trough, announced: "2010-09-20"}
+  - {turning_point: "2020-02", type: peak,   announced: "2020-06-08"}
+  - {turning_point: "2020-04", type: trough, announced: "2021-07-19"}

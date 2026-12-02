@@ -1,0 +1,81 @@
+# MacroSignal plan
+
+Living plan. Status markers: ✅ done, 🟡 in progress, ⬜ not started, ⛔ blocked.
+
+## Design decisions
+
+| # | Decision | Why |
+|---|---|---|
+| D1 | Python package lives in `src/macrosignal/` (sub-packages `ingestion`, `validation`, `features`, `scoring`, `models`, `backtesting`, `reporting`) instead of bare `src/<pkg>` folders. | Makes the code installable/importable (`pip install -e .`) from the app, scripts, tests and CI without path hacks. |
+| D2 | One long-format observation table with full metadata (indicator, observation date, availability date, vintage start/end, retrieval time, source, unit, frequency, synthetic flag). | Every downstream step can enforce "known at time t" with a single filter. |
+| D3 | **Point-in-time by construction**: features are computed from a snapshot of what was available at each forecast date (`PointInTimeStore.snapshot(asof)`), never from the full revised series and then shifted. | Rules out look-ahead via revisions, centred windows, back-fill or misaligned joins. Expanding statistics are naturally limited to the past. |
+| D4 | Monthly forecast grid (month-end). Daily/weekly inputs are averaged over the available days of the month at the snapshot date. | Matches recession-dating frequency; keeps the MVP simple. |
+| D5 | Production provider = official FRED API (free key, supports ALFRED vintages). Keyless CSV download only as opt-in dev fallback (`MACROSIGNAL_ALLOW_CSV=1`). | FRED terms prohibit scraping; the API is the sanctioned route. |
+| D6 | When vintages are not used, availability = period end (or start) + configured release lag, and the backtest is labelled **revised-data**. | Honest disclosure instead of implied real-time accuracy. |
+| D7 | Indicator risk = how far the indicator is above its own historical median (expanding percentile, direction-adjusted): `risk = 100·max(0, 2p−1)`. Category = mean of indicator risks; composite = weighted mean of categories. | Transparent, unit-free, no fitted parameters; only "worse than usual" counts as risk. Experimental, validated in Phase 3. |
+| D8 | Composite is flagged **unreliable** when category coverage < 4 of 5 active categories, indicator weight coverage < 70%, or a critical indicator is missing/stale. | No false confidence. |
+| D9 | Raw / processed / features / scores layers as Parquet under `data/`, queried with DuckDB. `data/` is git-ignored. | Third-party copyrighted series must not be redistributed in the repo. |
+| D10 | Synthetic demo data is generated only when no real data is available, and every page shows a banner while it is in use. | App works offline without passing off fake data. |
+| D11 | Equity crash model (B) disabled until a licensed equity history is configured. Structural (BIS) category disabled until D-3. | Licensing/data availability (research §3.6, §3.7). |
+| D12 | pip + `requirements.txt` (pinned lower bounds) with `pyproject.toml` for package metadata; no Poetry. | Streamlit Community Cloud installs from `requirements.txt` natively. |
+
+## Phase 1 — Research and architecture ✅
+
+- ✅ Inspect repository (was empty).
+- ✅ Literature review and indicator dossiers → `docs/research.md` (with verification levels).
+- ✅ Verify FRED coverage and licence badges live.
+- ✅ Define targets (recession onset, equity crash, systemic stress) and scoring assumptions.
+- ✅ This plan.
+
+Acceptance: every MVP indicator has rationale, source, licence, coverage, lag, transform, timing and
+false-positive notes; unverified claims are marked.
+
+## Phase 2 — Functional MVP ✅ (pending review)
+
+| Item | Acceptance criteria |
+|---|---|
+| Indicator registry (`config/indicators.yaml`) with 12 indicators across 5 active categories | Validated by Pydantic on load; unknown fields rejected. |
+| Providers: FRED API (with vintages), FRED CSV (dev), synthetic | Retries with backoff, structured logs, schema validation, incremental append. |
+| Storage layers + DuckDB access | Raw per-series Parquet, processed observation table, features, scores. |
+| Point-in-time store | Unit tests prove future data / later revisions cannot change a past snapshot. |
+| Features | Levels, changes, MA, expanding percentile and z-score, momentum, acceleration, threshold flags and durations; tested against hand calculations. |
+| Risk score | 0–100 bounded, contributions sum to composite, reliability flags, bands. |
+| Data health | Freshness, missing values, coverage, validation failures per indicator. |
+| Dashboard | Overview, Indicators, Backtesting (Phase 3 placeholder + descriptive history), Explainability (contributions), Methodology, Data health; dark theme, Plotly, NBER shading. |
+| Tests + CI | PyTest suite on synthetic fixtures; GitHub Actions test workflow. |
+
+## Phase 3 — Quantitative validation ⬜
+
+- Recession-onset target (6m, 12m), excluding in-recession months, label availability using NBER announcement dates.
+- Expanding-window walk-forward with purge gap = horizon; model selection period vs final evaluation period (proposed: select ≤ 1999, evaluate 2000–present; to be fixed before any results are viewed).
+- Baselines: unconditional event rate; yield-curve-only probit/logit (Estrella–Mishkin style).
+- Regularised logistic regression; LightGBM only if it beats the logistic model out of sample.
+- Metrics: precision, recall, ROC-AUC, PR-AUC, Brier, calibration, false alarms, missed events, lead time, event-level detection; bootstrap-free honest reporting of the ~6 independent recessions.
+- Validate or revise risk bands against historical score distribution.
+- ✅ ALFRED vintage ingestion (done 2026-12-02 with the API key; see research D-1/D-2).
+
+## Phase 4 — Production readiness ⬜
+
+- Scheduled refresh workflow (data) and separate retrain workflow (models, versioned artefacts).
+- Deployment guide for Streamlit Community Cloud (secrets).
+- Model card, screenshots, public-release licence checklist (research §6).
+
+### Phase 2 results (2026-12-01, real FRED data via the CSV dev fallback, revised data + assumed lags)
+
+- All 15 source series refreshed and validated. 42/42 tests pass and ruff is clean.
+- Latest composite (2026-12-01): about 19 (Low, reliable).
+- Descriptive check at the a-priori Elevated threshold of 40 (not tuned): 7 of the 8 recessions since 1970 were preceded by a crossing within 24 months. The COVID-19 recession (2020-03) was **missed**, as expected for an exogenous shock. 40 of 708 non-recession months were above 40 with no recession starting within 24 months. Most of these are months just after recessions ended, when the score is still elevated. In-sample, revised data, about 8 events: **not evidence of predictive skill**.
+
+### Known issues / next steps
+
+- Historical scores right after a recession stay elevated (post-trough), which inflates the false-alarm counts. Phase 3 targets exclude in-recession months, and the reporting should separate post-recession months.
+- A full point-in-time rebuild takes about 50 seconds. Fine for batch, but slow for the first load on Streamlit Cloud.
+- With ALFRED vintages (2026-12-02), the same descriptive check gives the same 7 of 8 recessions flagged, COVID-19 still missed, and **51** false-alarm months instead of 40. Revised data made the score look somewhat better than it would have been in real time.
+
+## Open blockers
+
+| ID | Blocker | Owner |
+|---|---|---|
+| B1 | FRED API key works (tested 2026-12-02). Still to do: add it as the `FRED_API_KEY` GitHub Actions secret, which this session cannot set. | Antonis |
+| B2 | Permissions for copyrighted series before public deployment (research L-1, L-2). | Antonis |
+| B3 | Licensed equity index history for Model B (research L-3). | Antonis |

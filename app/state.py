@@ -1,0 +1,129 @@
+"""Data loading for the dashboard: real data if available, otherwise clearly labelled synthetic demo."""
+
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+
+import pandas as pd
+import streamlit as st
+
+SRC = Path(__file__).resolve().parents[1] / "src"
+if str(SRC) not in sys.path:
+    sys.path.insert(0, str(SRC))
+
+from macrosignal.config import Registry, Settings, load_registry, load_settings  # noqa: E402
+from macrosignal.features.builder import build_features, latest_history  # noqa: E402
+from macrosignal.ingestion.pipeline import make_provider, refresh  # noqa: E402
+from macrosignal.ingestion.providers import SyntheticProvider  # noqa: E402
+from macrosignal.paths import data_dir  # noqa: E402
+from macrosignal.reporting.health import series_health  # noqa: E402
+from macrosignal.scoring.composite import score_panel  # noqa: E402
+from macrosignal.storage import read_frame, read_meta, read_observations, write_frame  # noqa: E402
+
+REFRESH_TTL_HOURS = 12
+
+
+@dataclass
+class AppState:
+    registry: Registry
+    settings: Settings
+    observations: pd.DataFrame
+    features: pd.DataFrame
+    scores: pd.DataFrame
+    contributions: pd.DataFrame
+    history: dict[str, pd.DataFrame]
+    health: pd.DataFrame
+    refresh_log: dict | None
+    validation: dict | None
+    synthetic: bool
+    mode_note: str
+
+
+def _secrets_to_env() -> None:
+    try:
+        for k in ("FRED_API_KEY", "MACROSIGNAL_ALLOW_CSV", "MACROSIGNAL_VINTAGES"):
+            if k in st.secrets and not os.environ.get(k):
+                os.environ[k] = str(st.secrets[k])
+    except Exception:  # no secrets file is normal locally
+        pass
+
+
+def _pipeline(registry: Registry, settings: Settings, provider) -> None:
+    refresh(provider, registry)
+    feats = build_features(read_observations(), registry, settings)
+    write_frame(feats, "features", "features")
+    scores, contribs = score_panel(feats, registry, settings)
+    write_frame(scores, "scores", "scores")
+    write_frame(contribs, "scores", "contributions")
+
+
+def _is_old(log: dict | None) -> bool:
+    if not log:
+        return True
+    age = pd.Timestamp.now(tz=None) - pd.Timestamp(log["refreshed_at"])
+    return age > pd.Timedelta(hours=REFRESH_TTL_HOURS)
+
+
+@st.cache_resource(show_spinner="Loading data and computing point-in-time scores...", ttl=3600)
+def load_state() -> AppState:
+    _secrets_to_env()
+    registry, settings = load_registry(), load_settings()
+    note = ""
+    log = read_meta("refresh_log")
+    have_real = read_frame("scores", "scores") is not None and log is not None and not log.get("is_synthetic", True)
+
+    provider = make_provider(settings)
+    if provider is not None and (not have_real or _is_old(log)):
+        try:
+            _pipeline(registry, settings, provider)
+            have_real = True
+        except Exception as exc:  # provider outage: fall back to whatever exists
+            note = f"Refresh failed ({type(exc).__name__}); showing previously stored data if any."
+
+    synthetic = not have_real
+    if synthetic:
+        # Never mix demo data into the real data directory.
+        demo_dir = Path(tempfile.gettempdir()) / "macrosignal_demo"
+        os.environ["MACROSIGNAL_DATA_DIR"] = str(demo_dir)
+        if read_frame("scores", "scores") is None:
+            _pipeline(registry, settings, SyntheticProvider())
+        note = note or "No real data source configured (FRED_API_KEY not set)."
+
+    obs = read_observations()
+    return AppState(
+        registry=registry,
+        settings=settings,
+        observations=obs,
+        features=read_frame("features", "features"),
+        scores=read_frame("scores", "scores"),
+        contributions=read_frame("scores", "contributions"),
+        history=latest_history(obs, registry),
+        health=series_health(obs, registry, settings),
+        refresh_log=read_meta("refresh_log"),
+        validation=read_meta("validation"),
+        synthetic=synthetic,
+        mode_note=note + f" Data directory: {data_dir()}",
+    )
+
+
+def recession_periods(state: AppState) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
+    obs = state.observations
+    rec = (
+        obs[obs["series_id"] == "USREC"]
+        .sort_values("observation_date")
+        .drop_duplicates("observation_date", keep="last")
+    )
+    periods, start = [], None
+    for d, v in zip(rec["observation_date"], rec["value"], strict=False):
+        if v == 1 and start is None:
+            start = d
+        elif v != 1 and start is not None:
+            periods.append((start, d))
+            start = None
+    if start is not None:
+        periods.append((start, rec["observation_date"].iloc[-1] + pd.offsets.MonthEnd(0)))
+    return periods
