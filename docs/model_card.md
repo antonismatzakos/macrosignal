@@ -1,4 +1,4 @@
-# Model card: recession-onset models (v0.3)
+# Model card: recession-onset models (v0.4)
 
 ## Status
 

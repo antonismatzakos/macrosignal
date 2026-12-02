@@ -6,7 +6,7 @@ How to deploy, run and look after MacroSignal. For the data flow see [architectu
 
 | Job | Where | When | What it does | Fails when |
 |---|---|---|---|---|
-| CI (`ci.yml`) | GitHub Actions | every push and PR | ruff, pytest (synthetic, no network), synthetic pipeline smoke run, proves `health --strict` rejects synthetic data, builds and starts the Docker image | lint, a test, the smoke run or the container health check fails |
+| CI (`ci.yml`) | GitHub Actions | every push and PR | ruff, pytest (synthetic, no network), synthetic pipeline smoke run, checks `health --strict` rejects synthetic data, builds and starts the Docker image and loads the app modules inside it | lint, a test, the smoke run or the container health check fails |
 | Data refresh (`refresh.yml`) | GitHub Actions | weekdays 13:30 UTC, or by hand | incremental FRED/ALFRED download, validation, features, scores, `health --strict`; writes a job summary | `FRED_API_KEY` missing, provider error, or `health --strict` fails (see §4) |
 | Model retrain (`retrain.yml`) | GitHub Actions | 3rd of each month 06:00 UTC, or by hand | full vintage download, the pre-registered walk-forward backtest and final refit, `health --strict`; uploads versioned model artefacts (90 days) and writes the acceptance verdict to the job summary | same as refresh, or the backtest cannot run |
 | Dashboard | Streamlit Community Cloud or Docker | on demand | refreshes its own data when it is older than 12 hours; re-runs the backtest only when a new month of data arrives or the stored run is missing or out of date | never blocks: if a refresh fails it keeps showing the last stored data and says so on Data health |
@@ -20,7 +20,7 @@ Scheduled GitHub workflows are paused automatically after 60 days without reposi
 | Name | Where | Required | Meaning |
 |---|---|---|---|
 | `FRED_API_KEY` | GitHub Actions secret; Streamlit secrets; Docker `-e` | yes, for real data | Free key from fredaccount.stlouisfed.org. Never commit it. |
-| `MACROSIGNAL_VINTAGES` | Actions variable (default `1`); Streamlit secrets; Docker `-e` | no | `1` = ALFRED real-time vintages (recommended); `0` = latest revised data with assumed lags |
+| `MACROSIGNAL_VINTAGES` | Actions variable (default `1`, read by both scheduled workflows); Streamlit secrets; Docker (image default `1`) | no | `1` = ALFRED real-time vintages (recommended); `0` = latest revised data with assumed lags |
 | `MACROSIGNAL_DATA_DIR` | environment | no | Data directory (default `./data`; `/data` in Docker) |
 | `MACROSIGNAL_ALLOW_CSV` | environment | no | Development only: keyless fallback to FRED's public CSVs |
 
@@ -54,8 +54,8 @@ The image runs as a non-root user, keeps data on the `/data` volume and has a he
 
 `python -m macrosignal health --strict` exits with code 1 when the data is not fit to publish:
 
-- a series that feeds a **critical** indicator (10y–3m spread, Baa spread, NFCI, Sahm rule) is stale or missing;
-- any series has no data;
+- a series that feeds an active **critical** indicator (10y–3m spread, Baa spread, NFCI, Sahm rule) is stale or missing;
+- a series used by an active indicator, or the NBER label series, has no data;
 - the latest composite is flagged unreliable;
 - the data is synthetic.
 

@@ -57,7 +57,7 @@ See [docs/architecture.md](docs/architecture.md) for the data flow and design de
 ## Deploying and operating
 
 - **Streamlit Community Cloud:** main file `app/streamlit_app.py`, Python 3.12, and the secrets `FRED_API_KEY` and `MACROSIGNAL_VINTAGES = "1"`.
-- **Docker:** `docker build -t macrosignal . && docker run -p 8501:8501 -e FRED_API_KEY=... -v macrosignal-data:/data macrosignal`.
+- **Docker:** `docker build -t macrosignal . && docker run -p 8501:8501 -e FRED_API_KEY=... -e MACROSIGNAL_VINTAGES=1 -v macrosignal-data:/data macrosignal`.
 - **Scheduled jobs:** a weekday data refresh and a monthly model retrain run on GitHub Actions. Both fail loudly (`python -m macrosignal health --strict`) when critical data is stale or the score is unreliable, and write a summary to the run page.
 
 [docs/operations.md](docs/operations.md) covers secrets, deployment, health checks, alerts, a runbook and the **public-release checklist**. Keep the app private until that checklist is complete.

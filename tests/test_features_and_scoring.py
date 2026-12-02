@@ -166,3 +166,24 @@ def test_health_verdict_fails_on_stale_critical_series_only(registry):
     scores["reliable"] = False
     assert not health_verdict(health, registry, scores)["ok"]
     assert not health_verdict(health.assign(synthetic=True), registry, scores.assign(reliable=True))["ok"]
+
+
+def test_health_gate_ignores_series_of_disabled_indicators(registry):
+    from macrosignal.reporting.health import critical_series, health_verdict, required_series
+
+    assert "USREC" in required_series(registry)  # label series is always required
+    off = registry.model_copy(
+        update={
+            "categories": {k: v.model_copy(update={"enabled": k != "credit"}) for k, v in registry.categories.items()}
+        }
+    )
+    assert "BAA" not in critical_series(off) and "NFCI" not in required_series(off)
+    health = pd.DataFrame(
+        [{"series_id": "NFCI", "status": "missing", "synthetic": False}, {"series_id": "USREC", "status": "fresh"}]
+    )
+    scores = pd.DataFrame(
+        {"asof": pd.to_datetime(["2026-11-30"]), "reliable": [True], "composite": [10.0], "band": ["Low"]}
+    )
+    v = health_verdict(health, off, scores)
+    assert v["ok"] and any("NFCI" in w for w in v["warnings"])
+    assert not health_verdict(health, registry, scores)["ok"]

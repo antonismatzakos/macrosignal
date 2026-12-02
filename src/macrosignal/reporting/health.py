@@ -55,8 +55,14 @@ def series_health(
 
 
 def critical_series(registry: Registry) -> set[str]:
-    """Raw series that feed an indicator marked critical (the score is unreliable without them)."""
-    return {s for ind in registry.indicators.values() if ind.critical for s in ind.inputs}
+    """Raw series that feed an active indicator marked critical (the score is unreliable without them)."""
+    return {s for ind in registry.active_indicators.values() if ind.critical for s in ind.inputs}
+
+
+def required_series(registry: Registry) -> set[str]:
+    """Raw series the pipeline actually uses: inputs of active indicators, plus label series."""
+    used = {s for ind in registry.active_indicators.values() for s in ind.inputs}
+    return used | {sid for sid, c in registry.raw_series.items() if c.label}
 
 
 def health_verdict(health: pd.DataFrame, registry: Registry, scores: pd.DataFrame | None) -> dict:
@@ -65,11 +71,11 @@ def health_verdict(health: pd.DataFrame, registry: Registry, scores: pd.DataFram
     Fails when a series feeding a critical indicator is stale or missing, any series is missing, the
     latest composite is flagged unreliable, or the data is synthetic. Other stale series only warn.
     """
-    crit = critical_series(registry)
+    crit, required = critical_series(registry), required_series(registry)
     errors, warnings = [], []
     for r in health.itertuples(index=False):
         if r.status == "missing":
-            errors.append(f"{r.series_id}: no data")
+            (errors if r.series_id in required else warnings).append(f"{r.series_id}: no data")
         elif r.status == "stale":
             msg = f"{r.series_id}: stale ({r.age_days} days old, limit {r.max_age_days})"
             (errors if r.series_id in crit else warnings).append(msg)

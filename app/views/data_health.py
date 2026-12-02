@@ -6,6 +6,11 @@ from state import AppState
 from ui import setup_page
 
 
+def _utc(x) -> pd.Timestamp:
+    t = pd.Timestamp(x)
+    return t.tz_localize("UTC") if t.tzinfo is None else t.tz_convert("UTC")
+
+
 def render(state: AppState) -> None:
     setup_page(state)
     st.title("Data health")
@@ -14,7 +19,7 @@ def render(state: AppState) -> None:
     a, b, c, d = st.columns(4)
     a.metric("Provider", log.get("provider", "unknown"))
     ra = log.get("refreshed_at")
-    b.metric("Last refresh", pd.Timestamp(ra).strftime("%d %b %Y %H:%M") if ra else "never", help=str(ra or ""))
+    b.metric("Last refresh", _utc(ra).strftime("%d %b %Y %H:%M UTC") if ra else "never", help=str(ra or ""))
     c.metric("Fresh series", f"{int((h['status'] == 'fresh').sum())} / {len(h)}")
     failed = [s for s in log.get("series", []) if s["status"] != "ok"]
     d.metric("Fetch / validation failures", len(failed))

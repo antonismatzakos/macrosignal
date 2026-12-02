@@ -26,11 +26,19 @@ jobs:
         run: |
           MACROSIGNAL_DATA_DIR=/tmp/ms python -m macrosignal all --synthetic
           # strict health must reject synthetic data (exit 1), proving the gate works
-          if MACROSIGNAL_DATA_DIR=/tmp/ms python -m macrosignal health --strict; then exit 1; fi
+          set +e
+          MACROSIGNAL_DATA_DIR=/tmp/ms python -m macrosignal health --strict > /tmp/health.out 2>&1
+          rc=$?
+          set -e
+          cat /tmp/health.out
+          test "$rc" -eq 1 && grep -q "ERROR data is synthetic" /tmp/health.out
       - name: Docker image builds and serves
         run: |
           docker build -t macrosignal:ci .
           docker run -d --name ms -p 8501:8501 macrosignal:ci
           for i in $(seq 1 30); do curl -fsS http://localhost:8501/_stcore/health && break; sleep 2; done
           curl -fsS http://localhost:8501/_stcore/health
+          curl -fsS http://localhost:8501/ > /dev/null
+          # the app's own modules and docs must import and load inside the image
+          docker exec ms python -c "import sys; sys.path[:0] = ['app']; import state, ui; from views import overview, indicators, backtesting, explainability, methodology, data_health; from pathlib import Path; [Path('docs', f).read_text() for f in ('methodology.md', 'model_card.md', 'research.md')]"
           docker rm -f ms
