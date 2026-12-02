@@ -24,11 +24,13 @@ from macrosignal.paths import data_dir  # noqa: E402
 from macrosignal.reporting.health import series_health  # noqa: E402
 from macrosignal.scoring.composite import score_panel  # noqa: E402
 from macrosignal.storage import (  # noqa: E402
+    frame_mode,
     load_model_artifacts,
     read_frame,
     read_meta,
     read_observations,
     save_model_artifacts,
+    stored_modes,
     write_frame,
     write_meta,
 )
@@ -174,16 +176,6 @@ def _current_models(scores: pd.DataFrame | None, refresh_log: dict | None):
     return models, ""
 
 
-def _scores_mode(scores: pd.DataFrame | None) -> str | None:
-    """Data mode the stored scores were built in; scores from before the open-data change used restricted sources."""
-    if scores is None or scores.empty:
-        return None  # nothing stored: no mode to compare
-    if "data_mode" not in scores.columns:
-        return "restricted"
-    modes = set(scores["data_mode"].dropna().unique())
-    return modes.pop() if len(modes) == 1 else "mixed"
-
-
 def _is_old(log: dict | None) -> bool:
     if not log:
         return True
@@ -204,10 +196,13 @@ def load_state() -> AppState:
     stored = read_frame("scores", "scores")
     have_real = stored is not None and log is not None and not log.get("is_synthetic", True)
     provider = make_provider(settings)
-    if have_real and _scores_mode(stored) not in (None, registry.mode):
-        # scores built in the other mode (e.g. with restricted sources) must be rebuilt, never shown
+    other = {
+        k: v for k, v in stored_modes(log, read_frame("features", "features"), stored).items() if v != registry.mode
+    }
+    if have_real and other:
+        # anything built in the other mode (e.g. with restricted sources) must be rebuilt, never shown
         have_real = False
-        mismatch = f"Stored data was built in {_scores_mode(stored)} mode and is hidden in {registry.mode} mode."
+        mismatch = f"Stored {', '.join(other)} were built in another data mode and are hidden in {registry.mode} mode."
 
     if provider is not None and (not have_real or _is_old(log)):
         try:
@@ -229,7 +224,7 @@ def load_state() -> AppState:
         demo_failed = bool(
             (read_meta("backtest_status") or {}).get("error")
         )  # don't retry a failing demo on every load
-        demo_mode_ok = demo_scores is not None and _scores_mode(demo_scores) == registry.mode
+        demo_mode_ok = demo_scores is not None and frame_mode(demo_scores) == registry.mode
         if demo_scores is None or not demo_mode_ok or (_check_models(demo_scores)[0] is None and not demo_failed):
             _pipeline(registry, settings, SyntheticProvider())
         note = note or " ".join(x for x in (mismatch, "No real data source configured (FRED_API_KEY not set).") if x)

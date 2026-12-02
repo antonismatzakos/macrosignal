@@ -184,3 +184,27 @@ def connect() -> duckdb.DuckDBPyConnection:
         if path.exists():
             con.execute(f"CREATE VIEW {name} AS SELECT * FROM read_parquet('{path.as_posix()}')")
     return con
+
+
+def frame_mode(df) -> str | None:
+    """Data mode (open | restricted | mixed) a stored frame was built in; None if there is no frame or no rows.
+
+    Frames from before the open-data change (PLAN.md Phase 5) have no data_mode column and used restricted sources.
+    """
+    if df is None or df.empty:
+        return None
+    if "data_mode" not in df.columns:
+        return "restricted"
+    modes = set(df["data_mode"].dropna().unique())
+    return modes.pop() if len(modes) == 1 else "mixed"
+
+
+def log_mode(log: dict | None) -> str | None:
+    """Data mode of a stored refresh log; None if there is none. Logs from before Phase 5 were restricted."""
+    return None if not log else log.get("data_mode", "restricted")
+
+
+def stored_modes(log: dict | None, features, scores) -> dict[str, str]:
+    """Modes of the stored refresh, features and scores that are known (missing ones are left out)."""
+    found = {"refresh": log_mode(log), "features": frame_mode(features), "scores": frame_mode(scores)}
+    return {k: v for k, v in found.items() if v is not None}

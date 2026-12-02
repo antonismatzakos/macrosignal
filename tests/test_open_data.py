@@ -160,3 +160,20 @@ def test_backtest_without_scores_is_not_a_mode_mismatch(capsys):
     assert cli.cmd_features() == 0
     cli.cmd_backtest()
     assert "mode" not in capsys.readouterr().err
+
+
+def test_stored_modes_and_health_refuses_other_mode(monkeypatch, capsys):
+    from macrosignal import cli
+    from macrosignal.storage import frame_mode, stored_modes
+
+    assert frame_mode(None) is None and frame_mode(pd.DataFrame()) is None
+    assert frame_mode(pd.DataFrame({"x": [1]})) == "restricted"  # pre-Phase-5 frame
+    assert stored_modes({"data_mode": "open"}, None, pd.DataFrame({"data_mode": ["restricted"]})) == {
+        "refresh": "open",
+        "scores": "restricted",
+    }
+    monkeypatch.setenv("MACROSIGNAL_RESTRICTED_SOURCES", "1")
+    refresh(SyntheticProvider(end=pd.Timestamp("2005-12-31")), load_registry())
+    monkeypatch.delenv("MACROSIGNAL_RESTRICTED_SOURCES")
+    assert cli.cmd_health(strict=True) == 1
+    assert "another data mode" in capsys.readouterr().err

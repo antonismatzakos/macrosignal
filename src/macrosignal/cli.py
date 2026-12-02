@@ -23,7 +23,17 @@ from macrosignal.ingestion.pipeline import make_provider, refresh
 from macrosignal.ingestion.providers import SyntheticProvider
 from macrosignal.reporting.health import series_health
 from macrosignal.scoring.composite import score_panel
-from macrosignal.storage import read_frame, read_meta, read_observations, scrub_meta, write_frame, write_meta
+from macrosignal.storage import (
+    frame_mode,
+    log_mode,
+    read_frame,
+    read_meta,
+    read_observations,
+    scrub_meta,
+    stored_modes,
+    write_frame,
+    write_meta,
+)
 
 
 def _mode_mismatch(stored_mode: str | None, what: str, registry, fix: str = "refresh and features") -> bool:
@@ -36,17 +46,6 @@ def _mode_mismatch(stored_mode: str | None, what: str, registry, fix: str = "ref
         file=sys.stderr,
     )
     return True
-
-
-def _frame_mode(df) -> str | None:
-    """Data mode of a stored frame; None if there is no frame or no rows. Frames from before the open-data
-    change have no data_mode column and were built with restricted sources."""
-    if df is None or df.empty:
-        return None
-    if "data_mode" not in df.columns:
-        return "restricted"
-    modes = set(df["data_mode"].dropna().unique())
-    return modes.pop() if len(modes) == 1 else "mixed"
 
 
 def cmd_refresh(full: bool, synthetic: bool) -> int:
@@ -72,8 +71,7 @@ def cmd_features() -> int:
     if obs.empty:
         print("No processed observations; run refresh first.", file=sys.stderr)
         return 2
-    log = read_meta("refresh_log") or {}
-    if _mode_mismatch(log.get("data_mode", "restricted") if log else None, "Processed observations", reg, "refresh"):
+    if _mode_mismatch(log_mode(read_meta("refresh_log")), "Processed observations", reg, "refresh"):
         return 2
     feats = build_features(obs, reg, st)
     write_frame(feats, "features", "features")
@@ -87,7 +85,7 @@ def cmd_score() -> int:
     if feats is None:
         print("No features; run features first.", file=sys.stderr)
         return 2
-    if _mode_mismatch(_frame_mode(feats), "Features", reg):
+    if _mode_mismatch(frame_mode(feats), "Features", reg):
         return 2
     scores, contribs = score_panel(feats, reg, st)
     write_frame(scores, "scores", "scores")
@@ -112,8 +110,8 @@ def cmd_backtest() -> int:
         print("No features; run features first.", file=sys.stderr)
         return 2
     reg = load_registry()
-    if _mode_mismatch(_frame_mode(feats), "Features", reg) or _mode_mismatch(
-        _frame_mode(read_frame("scores", "scores")), "Scores", reg, "score"
+    if _mode_mismatch(frame_mode(feats), "Features", reg) or _mode_mismatch(
+        frame_mode(read_frame("scores", "scores")), "Scores", reg, "score"
     ):
         return 2
     try:
@@ -186,6 +184,18 @@ def cmd_health(strict: bool = False) -> int:
     if obs is None or obs.empty:
         print("No observations; run refresh first.", file=sys.stderr)
         return 2
+    other = {
+        k: v
+        for k, v in stored_modes(read_meta("refresh_log"), None, read_frame("scores", "scores")).items()
+        if v != reg.mode
+    }
+    if other:
+        print(
+            f"ERROR stored {', '.join(other)} built in another data mode ({other}); current mode is {reg.mode}. "
+            "Run the pipeline again in this mode.",
+            file=sys.stderr,
+        )
+        return 1
     h = series_health(obs, reg, st)
     cols = ["series_id", "status", "last_observation", "last_available", "age_days", "observations", "missing_values"]
     with pd.option_context("display.width", 200, "display.max_columns", 12):
