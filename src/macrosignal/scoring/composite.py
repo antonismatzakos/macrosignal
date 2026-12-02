@@ -108,6 +108,7 @@ def score_asof(feats: pd.DataFrame, registry: Registry, settings: Settings) -> t
         "categories_used": len(cat_scores),
         "systemic_stress": systemic,
         "systemic_reliable": systemic_reliable,
+        "data_mode": registry.mode,  # open | restricted; the app never shows scores built in the other mode
         **{f"cat_{cid}": cat_scores.get(cid, np.nan) for cid in cats},
     }
     return summary, c

@@ -174,9 +174,12 @@ def _current_models(scores: pd.DataFrame | None, refresh_log: dict | None):
     return models, ""
 
 
-def _log_mode(log: dict | None) -> str:
-    """Data mode of a stored refresh; runs before the open-data change all used restricted sources."""
-    return (log or {}).get("data_mode", "restricted")
+def _scores_mode(scores: pd.DataFrame | None) -> str:
+    """Data mode the stored scores were built in; scores from before the open-data change used restricted sources."""
+    if scores is None or scores.empty or "data_mode" not in scores.columns:
+        return "restricted"
+    modes = set(scores["data_mode"].dropna().unique())
+    return modes.pop() if len(modes) == 1 else "mixed"
 
 
 def _is_old(log: dict | None) -> bool:
@@ -195,13 +198,15 @@ def load_state() -> AppState:
     registry, settings = load_registry(), load_settings()
     note = ""
     log = read_meta("refresh_log")
-    have_real = read_frame("scores", "scores") is not None and log is not None and not log.get("is_synthetic", True)
-    if have_real and _log_mode(log) != registry.mode:
-        # data built in the other mode (e.g. with restricted sources) must be rebuilt, never shown
-        have_real = False
-        note = f"Stored data was built in {_log_mode(log)} mode; rebuilding in {registry.mode} mode."
-
+    stored = read_frame("scores", "scores")
+    have_real = stored is not None and log is not None and not log.get("is_synthetic", True)
     provider = make_provider(settings)
+    if have_real and _scores_mode(stored) != registry.mode:
+        # scores built in the other mode (e.g. with restricted sources) must be rebuilt, never shown
+        have_real = False
+        if provider is not None:
+            note = f"Stored data was built in {_scores_mode(stored)} mode; rebuilding in {registry.mode} mode."
+
     if provider is not None and (not have_real or _is_old(log)):
         try:
             _pipeline(registry, settings, provider)
@@ -218,7 +223,7 @@ def load_state() -> AppState:
         demo_failed = bool(
             (read_meta("backtest_status") or {}).get("error")
         )  # don't retry a failing demo on every load
-        demo_mode_ok = _log_mode(read_meta("refresh_log")) == registry.mode
+        demo_mode_ok = demo_scores is not None and _scores_mode(demo_scores) == registry.mode
         if demo_scores is None or not demo_mode_ok or (_check_models(demo_scores)[0] is None and not demo_failed):
             _pipeline(registry, settings, SyntheticProvider())
         note = note or "No real data source configured (FRED_API_KEY not set)."

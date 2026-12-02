@@ -119,3 +119,24 @@ def test_realised_vol_indicator_is_point_in_time(registry, settings):
     known = obs[obs["available_date"] <= asof].set_index("observation_date")["value"]
     expected = realised_vol_monthly(known).dropna().iloc[-1]
     assert row["level"] == pytest.approx(expected)
+
+
+def test_realised_vol_ignores_changes_across_data_holes():
+    idx = pd.bdate_range("2021-03-01", "2021-05-31")
+    vals = pd.Series(2.0 + 0.01 * np.sin(np.arange(len(idx))), index=idx)
+    vals.loc["2021-04-01":"2021-04-25"] = np.nan  # three-week hole while yields jump 50bp
+    vals.loc["2021-04-26":] += 0.5
+    vol = realised_vol_monthly(vals)
+    assert np.isnan(vol.loc["2021-04-01"]) or vol.loc["2021-04-01"] < 5
+    assert vol.loc["2021-05-01"] < 5
+
+
+def test_scores_record_the_data_mode(registry, settings):
+    from macrosignal.scoring.composite import score_panel
+
+    obs = pd.concat(
+        [SyntheticProvider(end=pd.Timestamp("2000-12-31")).fetch(s, c) for s, c in registry.active_raw_series.items()]
+    )
+    f = build_features(obs, registry, settings, pd.DatetimeIndex([pd.Timestamp("2000-12-31")]))
+    scores, _ = score_panel(f, registry, settings)
+    assert scores["data_mode"].tolist() == ["open"]

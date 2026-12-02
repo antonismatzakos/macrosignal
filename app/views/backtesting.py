@@ -40,8 +40,14 @@ def render(state: AppState) -> None:
 def descriptive_section(state: AppState) -> None:
     banner(
         "A <b>descriptive</b> check of the composite score at the a-priori threshold of 40 (lower edge of 'Elevated'). "
-        "Scores are point-in-time, but observations older than each series' first ALFRED vintage use revised data, "
-        "and NFCI/STLFSI4 histories before their vintages are publisher re-estimates. Treat it as optimistic.",
+        "Scores are point-in-time, but observations older than each series' first ALFRED vintage use revised data"
+        + (", " if state.registry.include_restricted else ". ")
+        + (
+            "and NFCI/STLFSI4 histories before their vintages are publisher re-estimates. "
+            if state.registry.include_restricted
+            else ""
+        )
+        + "Treat it as optimistic.",
         "info",
     )
     s = state.scores.copy()

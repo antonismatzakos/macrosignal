@@ -19,7 +19,7 @@ def tmp_data_dir(tmp_path, monkeypatch):
 
 @pytest.fixture(scope="session")
 def registry():
-    return load_registry()
+    return load_registry(include_restricted=False)  # session fixture: built before the env var is cleared
 
 
 @pytest.fixture(scope="session")
