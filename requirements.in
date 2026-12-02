@@ -1,0 +1,13 @@
+# Direct runtime dependencies (ranges); Python 3.12+. streamlit>=1.68 for width="stretch". requirements.txt is the pinned lock generated from this file:
+#   uv pip compile requirements.in --python-version 3.12 --python-platform linux --no-annotate -o requirements.txt
+pandas>=2.2,<4
+numpy>=1.26,<3
+pydantic>=2.6,<3
+pyyaml>=6.0,<7
+requests>=2.31,<3
+duckdb>=1.0,<3
+pyarrow>=15.0
+plotly>=5.20,<8
+streamlit>=1.68,<2
+lightgbm>=4.3,<5
+scikit-learn>=1.4,<2

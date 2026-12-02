@@ -139,3 +139,87 @@ def test_lagging_signal_month_is_stale(registry, settings):
     f = _feats(registry, asof, overrides={"PAYEMS": {"signal_month": pd.Timestamp("2023-06-01")}})
     _, c = score_asof(f, registry, settings)
     assert c.set_index("indicator_id").loc["PAYEMS", "status"] == "stale"
+
+
+def test_health_verdict_fails_on_stale_critical_series_only(registry):
+    from macrosignal.reporting.health import critical_series, health_verdict, summary_markdown
+
+    crit = sorted(critical_series(registry))
+    assert "GS10" in crit and "VIXCLS" not in crit
+    base = {"age_days": 99, "max_age_days": 75, "synthetic": False, "last_observation": "", "last_available": ""}
+    health = pd.DataFrame(
+        [
+            {"series_id": "VIXCLS", "status": "stale", **base},
+            {"series_id": "PAYEMS", "status": "fresh", **base},
+        ]
+    )
+    scores = pd.DataFrame(
+        {"asof": pd.to_datetime(["2026-11-30"]), "composite": [20.0], "band": ["Moderate"], "reliable": [True]}
+    )
+    v = health_verdict(health, registry, scores)
+    assert v["ok"] and v["warnings"] and not v["errors"]
+    health.loc[1, ["series_id", "status"]] = ["GS10", "stale"]
+    v = health_verdict(health, registry, scores)
+    assert not v["ok"] and any("GS10" in e for e in v["errors"])
+    assert "FAILED" in summary_markdown(health, v)
+    health["status"] = "fresh"
+    scores["reliable"] = False
+    assert not health_verdict(health, registry, scores)["ok"]
+    assert not health_verdict(health.assign(synthetic=True), registry, scores.assign(reliable=True))["ok"]
+
+
+def test_health_gate_ignores_series_of_disabled_indicators(registry):
+    from macrosignal.reporting.health import critical_series, health_verdict, required_series
+
+    assert "USREC" in required_series(registry)  # label series is always required
+    off = registry.model_copy(
+        update={
+            "categories": {k: v.model_copy(update={"enabled": k != "credit"}) for k, v in registry.categories.items()}
+        }
+    )
+    assert "BAA" not in critical_series(off) and "NFCI" not in required_series(off)
+    health = pd.DataFrame(
+        [{"series_id": "NFCI", "status": "missing", "synthetic": False}, {"series_id": "USREC", "status": "fresh"}]
+    )
+    scores = pd.DataFrame(
+        {"asof": pd.to_datetime(["2026-11-30"]), "reliable": [True], "composite": [10.0], "band": ["Low"]}
+    )
+    v = health_verdict(health, off, scores)
+    assert v["ok"] and any("NFCI" in w for w in v["warnings"])
+    assert not health_verdict(health, registry, scores)["ok"]
+
+
+def test_health_gate_fails_on_refresh_failure_of_used_series(registry):
+    from macrosignal.reporting.health import health_verdict
+
+    health = pd.DataFrame([{"series_id": "BAA", "status": "fresh", "synthetic": False}])
+    scores = pd.DataFrame(
+        {"asof": pd.to_datetime(["2026-11-30"]), "reliable": [True], "composite": [10.0], "band": ["Low"]}
+    )
+    log = {"series": [{"series_id": "BAA", "status": "failed", "message": "HTTP 400"}]}
+    v = health_verdict(health, registry, scores, log)
+    assert not v["ok"] and "HTTP 400" in v["errors"][0]
+    log["series"][0]["status"] = "ok"
+    assert health_verdict(health, registry, scores, log)["ok"]
+
+
+def test_summary_markdown_blanks_missing_values(registry):
+    from macrosignal.reporting.health import health_verdict, summary_markdown
+
+    health = pd.DataFrame(
+        [
+            {
+                "series_id": "NFCI",
+                "status": "stale",
+                "age_days": 25.0,
+                "max_age_days": 21.0,
+                "synthetic": False,
+                "last_observation": "2026-11-01",
+                "last_available": "2026-11-05",
+            },
+            {"series_id": "BAA", "status": "missing"},
+        ]
+    )
+    v = health_verdict(health, registry, None)
+    md = summary_markdown(health, v)
+    assert "nan" not in md and "25.0" not in md and "(25 days old, limit 21)" in " ".join(v["errors"])

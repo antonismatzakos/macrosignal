@@ -9,5 +9,8 @@ font = "sans serif"
 [server]
 headless = true
 
+[client]
+toolbarMode = "viewer"   # hide developer options such as Deploy for visitors
+
 [browser]
 gatherUsageStats = false

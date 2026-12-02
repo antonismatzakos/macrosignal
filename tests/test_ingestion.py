@@ -161,3 +161,122 @@ def test_incremental_merge_replaces_revision_window_only():
     new = make_obs("X", pd.date_range("2020-04-01", periods=4, freq="MS"), [40, 50, 60, 70])
     m = merge_incremental(old, new, pd.Timestamp("2020-04-01"))
     assert list(m["value"]) == [1, 2, 3, 40, 50, 60, 70]
+
+
+def test_provider_errors_never_contain_the_api_key():
+    import requests
+
+    from macrosignal.config import load_settings
+    from macrosignal.ingestion.providers import ProviderError, redact, with_retries
+
+    secret = "0123456789abcdef0123456789abcdef"
+    url = f"https://api.stlouisfed.org/fred/series/observations?series_id=BAA&api_key={secret}&file_type=json"
+
+    def boom():
+        raise requests.ConnectionError(f"Max retries exceeded with url: {url}")
+
+    rs = load_settings().refresh.model_copy(update={"max_retries": 1, "backoff_seconds": 0})
+    with pytest.raises(ProviderError) as e:
+        with_retries(boom, rs, "fred_api:BAA")
+    assert secret not in str(e.value) and "api_key=***" in str(e.value)
+    assert secret not in redact(f"API_KEY={secret}")
+
+
+def test_api_key_never_reaches_refresh_log_health_or_meta(registry, monkeypatch):
+    from macrosignal.ingestion.providers import Provider, ProviderError, redact
+    from macrosignal.reporting.health import health_verdict, summary_markdown
+    from macrosignal.storage import layer, scrub_meta
+
+    secret = "fedcba9876543210fedcba9876543210"
+    monkeypatch.setenv("FRED_API_KEY", secret)
+
+    class LeakyProvider(Provider):
+        name = "leaky"
+
+        def fetch(self, series_id, cfg, since=None):
+            raise ProviderError(f"url: /obs%3Fapi_key%3D{secret} params={{'api_key': '{secret}'}} raw {secret}")
+
+    res = refresh(LeakyProvider(), registry, series=["BAA"])
+    assert res[0].status == "failed" and secret not in res[0].message
+    stored = (layer("meta") / "refresh_log.json").read_text(encoding="utf-8")
+    assert secret not in stored
+
+    # a log written before redaction existed is healed on disk by scrub_meta
+    (layer("meta") / "old.json").write_text(f'{{"message": "x?api_key={secret}&y"}}', encoding="utf-8")
+    assert scrub_meta() == 1 and secret not in (layer("meta") / "old.json").read_text(encoding="utf-8")
+
+    log = {"series": [{"series_id": "BAA", "status": "failed", "message": f"api_key={secret}"}]}
+    health = pd.DataFrame([{"series_id": "BAA", "status": "fresh", "synthetic": False}])
+    scores = pd.DataFrame(
+        {"asof": pd.to_datetime(["2026-11-30"]), "reliable": [True], "composite": [1.0], "band": ["Low"]}
+    )
+    v = health_verdict(health, registry, scores, log)
+    assert secret not in " ".join(v["errors"]) and secret not in summary_markdown(health, v)
+    assert redact(None) == "" and redact(float("nan")) == ""
+
+
+def test_redaction_handles_encodings_and_keeps_json_valid(monkeypatch):
+    import json
+
+    from macrosignal.ingestion.providers import redact, redact_obj
+    from macrosignal.storage import read_meta, write_meta
+
+    k = "a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6"
+    monkeypatch.delenv("FRED_API_KEY", raising=False)
+    for text in (
+        f"?api_key={k}&x=1",
+        f"api_key%3D{k}",
+        f"api_key%253D{k}",
+        f"{{'api_key': '{k}'}}",
+        f'{{"api_key": "{k}"}}',
+        json.dumps({"m": f'{{"api_key": "{k}"}}'}),
+    ):
+        assert k not in redact(text), text
+    assert redact(f"api_key={k}\nCaused by X") == "api_key=***\nCaused by X"
+    once = redact(f"url: /obs%3Fapi_key%3D{k} params={{'api_key': '{k}'}} more")
+    assert redact(once) == once and once.endswith(" more")  # idempotent, surrounding text kept
+    write_meta("t", {"m": f'Invalid URL "https://x/?api_key={k}"', "n": [f"api_key={k}"]})
+    got = read_meta("t")  # must still be valid JSON
+    assert k not in json.dumps(got) and got["m"].endswith('api_key=***"')
+    monkeypatch.setenv("FRED_API_KEY", k + "\n")  # pasted secrets often carry whitespace
+    assert redact_obj({"a": f"raw {k}"}) == {"a": "raw ***"}
+
+
+def test_registered_key_and_corrupt_meta_are_redacted(monkeypatch):
+    from macrosignal.config import load_settings
+    from macrosignal.ingestion.providers import FredApiProvider, redact, redact_obj
+    from macrosignal.storage import layer, read_meta, scrub_meta
+
+    monkeypatch.delenv("FRED_API_KEY", raising=False)
+    k = "0f1e2d3c4b5a69788796a5b4c3d2e1f0"
+    FredApiProvider(k, load_settings().refresh)  # registers the key
+    assert k not in redact(f"api_key%22%3A%20%22{k}") and k not in redact(f"api_key=abc-{k}")
+    assert redact("api_key=abc123-def456ghi789") == "api_key=***"
+    assert k not in str(redact_obj({f"https://x/?api_key={k}": "failed"}))
+    bad = layer("meta") / "broken.json"
+    bad.write_text(f'{{"m": "api_key={k}', encoding="utf-8")  # truncated JSON holding a key
+    assert read_meta("broken") is None  # corrupt metadata is treated as missing, never raises
+    assert scrub_meta() >= 1 and k not in bad.read_text(encoding="utf-8")
+
+
+def test_read_meta_redacts_without_writing(monkeypatch):
+    from macrosignal.storage import layer, read_meta
+
+    monkeypatch.delenv("FRED_API_KEY", raising=False)
+    k = "1234567890abcdef1234567890abcdef"
+    p = layer("meta") / "legacy.json"
+    p.write_text(f'{{"m": "?api_key={k}"}}', encoding="utf-8")
+    before = p.stat().st_mtime_ns
+    assert read_meta("legacy") == {"m": "?api_key=***"}
+    assert p.stat().st_mtime_ns == before  # reads never race with writers
+
+
+def test_cli_survives_unwritable_metadata(monkeypatch, capsys):
+    from macrosignal import cli
+
+    def boom():
+        raise PermissionError("read-only data dir")
+
+    monkeypatch.setattr(cli, "scrub_meta", boom)
+    assert cli.main(["health"]) == 2  # no data yet, but no traceback either
+    assert "could not scrub" in capsys.readouterr().err

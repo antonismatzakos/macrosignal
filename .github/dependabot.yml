@@ -1,0 +1,23 @@
+version: 2
+updates:
+  # Pinned Python dependencies (requirements.txt is the lock; CI must pass before merging an update).
+  - package-ecosystem: pip
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      python-minor:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
+  - package-ecosystem: docker
+    directory: "/"
+    schedule:
+      interval: monthly
+    ignore:
+      # the lock is compiled for Python 3.12; move Python versions deliberately, together with CI and the lock
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]

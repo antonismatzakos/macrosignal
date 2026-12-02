@@ -104,6 +104,26 @@ def _now() -> str:
     return pd.Timestamp.now(tz="UTC").isoformat(timespec="seconds")
 
 
+def _ts_or_none(x) -> pd.Timestamp | None:
+    """Parse a stored timestamp; None if it is missing or unreadable (treated as unknown/old)."""
+    if not x:
+        return None
+    try:
+        return _ts(x)
+    except (ValueError, TypeError):
+        return None
+
+
+def fmt_utc(x, empty: str = "unknown") -> str:
+    """Display a stored run timestamp consistently on every page."""
+    if not x:
+        return empty
+    try:
+        return _ts(x).strftime("%d %b %Y %H:%M UTC")
+    except (ValueError, TypeError):
+        return str(x)
+
+
 def _ts(x) -> pd.Timestamp:
     """Parse a stored run timestamp as UTC (older files wrote naive UTC-container times)."""
     t = pd.Timestamp(x)
@@ -137,14 +157,16 @@ def _current_models(scores: pd.DataFrame | None, refresh_log: dict | None):
     """Model artefacts to show, and a note explaining why they are hidden or how current they are."""
     status = read_meta("backtest_status") or {}
     models, reason = _check_models(scores)
-    if status.get("error") and (models is None or _ts(status["at"]) > _ts(models[0]["protocol"]["trained_at"])):
+    trained = _ts_or_none(models[0]["protocol"].get("trained_at")) if models is not None else None
+    failed_at = _ts_or_none(status.get("at"))
+    if status.get("error") and (models is None or trained is None or failed_at is None or failed_at > trained):
         return None, f"The latest model backtest failed ({status['error']}); no model results are shown."
     if models is None:
         return None, reason
-    trained = models[0]["protocol"]["trained_at"]
-    if refresh_log and refresh_log.get("refreshed_at") and _ts(refresh_log["refreshed_at"]) > _ts(trained):
+    refreshed = _ts_or_none((refresh_log or {}).get("refreshed_at"))
+    if refreshed is not None and trained is not None and refreshed > trained:
         return models, (
-            f"Models were trained on {trained[:10]}; the data has been refreshed since. The app re-runs the "
+            f"Models were trained on {trained:%Y-%m-%d}; the data has been refreshed since. The app re-runs the "
             "backtest when a new month of data arrives, so revisions within the month are not yet reflected."
         )
     return models, ""
@@ -153,7 +175,10 @@ def _current_models(scores: pd.DataFrame | None, refresh_log: dict | None):
 def _is_old(log: dict | None) -> bool:
     if not log:
         return True
-    age = pd.Timestamp.now(tz="UTC") - _ts(log["refreshed_at"])
+    refreshed = _ts_or_none(log.get("refreshed_at"))
+    if refreshed is None:
+        return True
+    age = pd.Timestamp.now(tz="UTC") - refreshed
     return age > pd.Timedelta(hours=REFRESH_TTL_HOURS)
 
 

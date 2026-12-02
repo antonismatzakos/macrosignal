@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import pandas as pd
 import streamlit as st
-from state import AppState
+from state import AppState, fmt_utc
 from ui import setup_page
+
+from macrosignal.ingestion.providers import redact
 
 
 def render(state: AppState) -> None:
@@ -13,7 +15,8 @@ def render(state: AppState) -> None:
     h = state.health
     a, b, c, d = st.columns(4)
     a.metric("Provider", log.get("provider", "unknown"))
-    b.metric("Last refresh", str(log.get("refreshed_at", "never")).replace("T", " "))
+    ra = log.get("refreshed_at")
+    b.metric("Last refresh", fmt_utc(ra, empty="never"), help=str(ra or ""))
     c.metric("Fresh series", f"{int((h['status'] == 'fresh').sum())} / {len(h)}")
     failed = [s for s in log.get("series", []) if s["status"] != "ok"]
     d.metric("Fetch / validation failures", len(failed))
@@ -28,7 +31,10 @@ def render(state: AppState) -> None:
 
     st.subheader("Last refresh per series")
     if log.get("series"):
-        st.dataframe(pd.DataFrame(log["series"]), hide_index=True, width="stretch")
+        rl = pd.DataFrame(log["series"])
+        if "message" in rl.columns:  # older logs may hold unredacted request URLs
+            rl["message"] = rl["message"].fillna("").map(redact)
+        st.dataframe(rl, hide_index=True, width="stretch")
     st.subheader("Validation")
     v = state.validation or {}
     if v.get("series"):
@@ -36,4 +42,4 @@ def render(state: AppState) -> None:
         vt["failures"] = vt["failures"].map(lambda x: "; ".join(x))
         vt["warnings"] = vt["warnings"].map(lambda x: "; ".join(x))
         st.dataframe(vt, hide_index=True, width="stretch")
-        st.caption(f"Checked at {v.get('checked_at')}")
+        st.caption(f"Checked at {fmt_utc(v.get('checked_at'))}")

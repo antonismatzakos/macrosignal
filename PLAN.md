@@ -78,11 +78,14 @@ false-positive notes; unverified claims are marked.
 - Risk bands, checked descriptively over all expansion months, show onset-within-12-months rates of Low 2%, Moderate 16% and Elevated 51% (counting only labels NBER has confirmed). High and Severe readings almost only occur during recessions (7 expansion months in total). The bands are kept as they are; re-tuning them on this table would be in-sample fitting.
 - Equity crash model (B): still blocked on licensed data. Systemic stress (C): stays indicator-based.
 
-## Phase 4 — Production readiness ⬜
+## Phase 4 — Production readiness ✅ (2026-12-02)
 
-- Scheduled refresh workflow (data) and separate retrain workflow (models, versioned artefacts).
-- Deployment guide for Streamlit Community Cloud (secrets).
-- Model card, screenshots, public-release licence checklist (research §6).
+- Scheduled refresh workflow (data) and separate retrain workflow (models, versioned artefacts). Both ran end to end on GitHub Actions with the real key on 2026-12-02 (about 1.5 minutes each); the retrain reproduced the Phase 3 results exactly.
+- `health --strict` fails a scheduled run when a critical series is stale or missing, the score is unreliable, or the data is synthetic; runs write a job summary (health table, latest score, acceptance verdict).
+- Pinned dependency lock (`requirements.txt` from `requirements.in`), used by CI, Docker and Streamlit Cloud; Dependabot for pip, Actions and Docker.
+- Dockerfile (non-root, `/data` volume, health check), built and started in CI.
+- In-app data attribution (Methodology → Data sources), visitor toolbar mode.
+- [docs/operations.md](docs/operations.md): deployment (Streamlit Cloud, Docker), secrets, alerts, runbook, public-release licence checklist. Model card and screenshots updated.
 
 ### Phase 2 results (2026-12-01, real FRED data via the CSV dev fallback, revised data + assumed lags)
 
@@ -100,6 +103,5 @@ false-positive notes; unverified claims are marked.
 
 | ID | Blocker | Owner |
 |---|---|---|
-| B1 | FRED API key works (tested 2026-12-02). Still to do: add it as the `FRED_API_KEY` GitHub Actions secret, which this session cannot set. | Antonis |
 | B2 | Permissions for copyrighted series before public deployment (research L-1, L-2). | Antonis |
 | B3 | Licensed equity index history for Model B (research L-3). | Antonis |

@@ -1,0 +1,10 @@
+.git
+.github
+.venv
+data
+tests
+**/__pycache__
+**/*.egg-info
+.env
+.streamlit/secrets.toml
+*.pyc

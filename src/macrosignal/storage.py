@@ -58,12 +58,53 @@ def read_frame(layer_name: str, name: str) -> pd.DataFrame | None:
 
 
 def write_meta(name: str, payload: Any) -> None:
-    (layer("meta") / f"{name}.json").write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
+    from macrosignal.ingestion.providers import redact_obj
+
+    payload = json.loads(json.dumps(payload, default=str))  # plain JSON types, then redact string values
+    _atomic_write(layer("meta") / f"{name}.json", json.dumps(redact_obj(payload), indent=2))
 
 
 def read_meta(name: str) -> Any | None:
+    """Read stored metadata with API keys redacted. Never writes (healing on disk is `scrub_meta`'s job)."""
+    from macrosignal.ingestion.providers import redact_obj
+
     p = layer("meta") / f"{name}.json"
-    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+    if not p.exists():
+        return None
+    try:
+        return redact_obj(json.loads(p.read_text(encoding="utf-8")))
+    except ValueError:  # corrupt file: treat as missing
+        return None
+
+
+def scrub_meta() -> int:
+    """Redact API keys in stored metadata and model metrics (run before caching or uploading data).
+
+    Returns the number of files rewritten.
+    """
+    from macrosignal.ingestion.providers import redact, redact_obj
+
+    fixed = 0
+    for p in [*layer("meta").glob("*.json"), *layer("models").glob("*/metrics.json")]:
+        try:
+            raw = p.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        try:
+            data = json.loads(raw)
+            text = json.dumps(redact_obj(data), indent=2) if redact_obj(data) != data else raw
+        except ValueError:  # not valid JSON: fall back to redacting the text
+            text = redact(raw)
+        if text != raw:
+            _atomic_write(p, text)  # let failures propagate: the workflows must not cache/upload unredacted files
+            fixed += 1
+    return fixed
+
+
+def _redact_obj(x: Any) -> Any:
+    from macrosignal.ingestion.providers import redact_obj
+
+    return redact_obj(x)
 
 
 def _json_safe(x: Any) -> Any:
@@ -87,7 +128,12 @@ def save_model_artifacts(result) -> Path:
         tmp = d / f"{name}.parquet.tmp"
         frame.to_parquet(tmp, index=False)
         tmp.replace(d / f"{name}.parquet")
-    _atomic_write(d / "metrics.json", json.dumps(_json_safe(result.metrics), indent=2, default=str, allow_nan=False))
+    _atomic_write(
+        d / "metrics.json",
+        json.dumps(
+            _redact_obj(json.loads(json.dumps(_json_safe(result.metrics), default=str))), indent=2, allow_nan=False
+        ),
+    )
     _atomic_write(layer("models") / "latest.json", json.dumps({"version": result.version}))
     _prune_model_versions(keep=KEEP_MODEL_VERSIONS, current=result.version)
     return d

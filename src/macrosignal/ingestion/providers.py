@@ -11,10 +11,13 @@
 from __future__ import annotations
 
 import io
+import os
+import re
 import time
 import zlib
 from abc import ABC, abstractmethod
 from collections.abc import Callable
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -40,6 +43,46 @@ class ClientError(ProviderError):
     """4xx responses other than 429: not retried (bad key, unknown series)."""
 
 
+# api_key, a separator (=, %3D, %253D, or a JSON/dict-style colon with optional quotes and escapes), then the
+# value up to the next delimiter. Values must be 8+ characters and may not contain "*", so redaction is idempotent.
+_SECRET_PARAM = re.compile(
+    r"""(api_key(?:=|%(?:25)?3D|\\?["']?\s*[:=]\s*\\?["']?))[^&\s'"\\,}*]{8,}""",
+    re.IGNORECASE,
+)
+_SECRETS: set[str] = set()
+
+
+def register_secret(value: str | None) -> None:
+    """Remember a credential so `redact` masks it wherever it appears, however it is encoded around it."""
+    if value and len(value.strip()) >= 8:
+        _SECRETS.add(value.strip())
+
+
+def redact(text: object) -> str:
+    """Remove API keys from text that may contain request URLs (exception messages, logs, stored metadata).
+
+    Masks the value of any api_key parameter, plus every registered or configured key wherever it appears.
+    """
+    if text is None or (isinstance(text, float) and text != text):
+        return ""
+    out = _SECRET_PARAM.sub(r"\1***", str(text))
+    for key in _SECRETS | {os.environ.get("FRED_API_KEY", "").strip()}:
+        if len(key) >= 8:
+            out = out.replace(key, "***")
+    return out
+
+
+def redact_obj(obj: Any) -> Any:
+    """Apply `redact` to every string inside a JSON-like structure."""
+    if isinstance(obj, str):
+        return redact(obj)
+    if isinstance(obj, dict):
+        return {(redact(k) if isinstance(k, str) else k): redact_obj(v) for k, v in obj.items()}
+    if isinstance(obj, list | tuple):
+        return [redact_obj(v) for v in obj]
+    return obj
+
+
 def with_retries(fn: Callable[[], requests.Response], settings: RefreshSettings, what: str) -> requests.Response:
     """Call `fn` with exponential backoff on network errors and 429/5xx responses."""
     last: Exception | None = None
@@ -53,11 +96,11 @@ def with_retries(fn: Callable[[], requests.Response], settings: RefreshSettings,
             return resp
         except (requests.RequestException, ProviderError) as exc:
             last = exc
-            log(logger, 30, "request failed", what=what, attempt=attempt, error=str(exc))
+            log(logger, 30, "request failed", what=what, attempt=attempt, error=redact(exc))
             if isinstance(exc, ClientError) or attempt == settings.max_retries:
                 break
             time.sleep(settings.backoff_seconds * 2 ** (attempt - 1))
-    raise ProviderError(f"{what}: {last}")
+    raise ProviderError(redact(f"{what}: {last}")) from None
 
 
 def _frame(
@@ -111,6 +154,7 @@ class FredApiProvider(Provider):
         if not api_key:
             raise ValueError("FRED API key required")
         self._key = api_key
+        register_secret(api_key)
         self.settings = settings
         self.vintages = vintages
         self.session = session or requests.Session()

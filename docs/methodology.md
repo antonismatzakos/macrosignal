@@ -8,7 +8,7 @@ MacroSignal keeps three event types separate:
 2. **Equity market crash**: a fall of at least 20% (configurable) from the index level on the forecast date to a later low within 3 or 6 months.
 3. **Systemic banking crisis**: severe banking-system distress with major policy intervention (Laeven–Valencia definition).
 
-In the current release (v0.3) the platform is in **monitoring-only mode**. It publishes a transparent composite risk score and an indicator-based systemic stress score. Phase 3 recession-onset models were backtested under a pre-registered protocol. They failed its out-of-sample acceptance test, so no probability appears on the Overview. Full results are on the Historical backtesting page and in `docs/model_card.md`.
+In the current release (v0.4) the platform is in **monitoring-only mode**. It publishes a transparent composite risk score and an indicator-based systemic stress score. Phase 3 recession-onset models were backtested under a pre-registered protocol. They failed its out-of-sample acceptance test, so no probability appears on the Overview. Full results are on the Historical backtesting page and in `docs/model_card.md`.
 
 ## Indicators
 
