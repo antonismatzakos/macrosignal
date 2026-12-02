@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import streamlit as st
-from state import AppState
+from state import AppState, models_verdict
 from ui import setup_page
 
 import macrosignal
@@ -16,7 +16,7 @@ def render(state: AppState) -> None:
     st.title("Methodology")
     log = state.refresh_log or {}
     st.caption(
-        f"MacroSignal v{macrosignal.__version__} · scoring: category-weighted percentile baseline; recession models experimental (failed pre-registered test) · "
+        f"MacroSignal v{macrosignal.__version__} · scoring: category-weighted percentile baseline; {models_verdict(state.models)} · "
         f"last data refresh {log.get('refreshed_at', 'unknown')}"
     )
     tab1, tab3, tab2 = st.tabs(["Methodology", "Model card", "Research review"])

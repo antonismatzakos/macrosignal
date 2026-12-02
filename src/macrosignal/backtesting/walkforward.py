@@ -43,6 +43,51 @@ def design_matrix(features: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
     return pd.DataFrame(out).sort_index()
 
 
+class BacktestError(RuntimeError):
+    """The backtest cannot produce an evaluation (no predictions, or nothing to choose on)."""
+
+
+def assign_periods(
+    P: pd.DataFrame, sel_end: pd.Timestamp, last_asof: pd.Timestamp, announced, ms: ModelSettings
+) -> pd.DataFrame:
+    """Label each prediction selection / purged / test / live.
+
+    - selection: forecast date <= selection_end AND its whole horizon ends by selection_end, so no
+      choice ever sees a label decided by final-test outcomes (horizon-length purge).
+    - purged: forecast date <= selection_end but the horizon reaches into the final period; used
+      neither for choices nor for the final test.
+    - test: after selection_end and the label is confirmed as of the latest data, by the same rule
+      used for training labels (t+h+confirmation months have passed, or the onset was announced).
+    - live: outcome not yet observable or not yet confirmed; never scored.
+    """
+    P = P.copy()
+    m = P["asof"].dt.to_period("M")
+    end_m = sel_end.to_period("M")
+    confirm_at = last_asof
+    confirmed = np.array(
+        [
+            pd.notna(y)
+            and label_usable(
+                t, h, int(y), o if pd.notna(o) else None, confirm_at, announced, ms.label_confirmation_months
+            )
+            for t, h, y, o in zip(P["asof"], P["horizon"], P["y"], P["onset_month"], strict=True)
+        ],
+        dtype=bool,
+    )
+    horizon_end = np.array([mm + int(h) for mm, h in zip(m, P["horizon"], strict=True)])
+    in_sel = (P["asof"] <= sel_end).to_numpy()
+    P["period"] = np.select(
+        [
+            in_sel & (horizon_end <= end_m) & confirmed,
+            in_sel,
+            ~in_sel & confirmed,
+        ],
+        ["selection", "purged", "test"],
+        default="live",
+    )
+    return P
+
+
 @dataclass
 class BacktestResult:
     predictions: pd.DataFrame
@@ -118,14 +163,17 @@ def run_backtest(
                             "model": cand.name,
                             "p": float(pv),
                             "y": block.loc[t, f"onset_{h}"],
+                            "onset_month": block.loc[t, f"onset_month_{h}"],
                             "refit": T,
                             "train_rows": len(tr),
                             "train_positives": int(y.sum()),
                         }
                     )
-    P = pd.DataFrame(preds)
-    P["period"] = np.where(P["asof"] <= sel_end, "selection", "test")
-    P.loc[P["y"].isna(), "period"] = "live"  # outcome not yet observable
+    if not preds:
+        raise BacktestError(
+            "no walk-forward predictions: every refit had too few known positives or no complete feature rows"
+        )
+    P = assign_periods(pd.DataFrame(preds), sel_end, last_asof, announced, ms)
 
     metrics: dict = {"horizons": {}}
     for h in ms.horizons:
@@ -143,8 +191,10 @@ def run_backtest(
         "data_vintage_mode": bool((observations["availability_method"] == "vintage").any()),
         "synthetic": bool(observations["is_synthetic"].any()),
     }
-    blob = json.dumps({"ms": ms.model_dump(), "last": str(last_asof.date())}, sort_keys=True).encode()
-    version = f"{pd.Timestamp.now(tz=None):%Y%m%d}-{hashlib.sha1(blob).hexdigest()[:8]}"
+    data_hash = hashlib.sha1(pd.util.hash_pandas_object(data, index=True).to_numpy().tobytes()).hexdigest()
+    metrics["protocol"]["data_fingerprint"] = data_hash[:12]
+    blob = json.dumps({"ms": ms.model_dump(), "last": str(last_asof.date()), "data": data_hash}, sort_keys=True)
+    version = f"{pd.Timestamp.now(tz=None):%Y%m%d}-{hashlib.sha1(blob.encode()).hexdigest()[:8]}"
     metrics["version"] = version
     return BacktestResult(P, metrics, explanations, version)
 
@@ -176,6 +226,9 @@ def _evaluate(P: pd.DataFrame, data: pd.DataFrame, onsets, h: int, ms: ModelSett
     y_sel = sel.groupby("asof")["y"].first().astype(int).reindex(sel_p.index).to_numpy()
     y_test = test.groupby("asof")["y"].first().astype(int).reindex(test_p.index).to_numpy()
 
+    if sel_p.empty or "event_rate" not in sel_p.columns:
+        raise BacktestError(f"h={h}: no selection-period predictions to make the pre-registered choices on")
+
     # --- choices on the selection period only ---
     briers = {m: M.brier_score_loss(y_sel, sel_p[m]) for m in sel_p.columns}
     logits = [m for m in sel_p.columns if m.startswith("logistic_C")]
@@ -192,12 +245,11 @@ def _evaluate(P: pd.DataFrame, data: pd.DataFrame, onsets, h: int, ms: ModelSett
         "selected_model": selected,
     }
 
-    onset_sel = [o for o in onsets if pd.Period(ms.eval_start, "M") < o <= pd.Period(ms.selection_end, "M") + h]
+    # each onset belongs to exactly one period: the one its first recession month falls in
+    sel_end_m = pd.Period(ms.selection_end, "M")
+    onset_sel = [o for o in onsets if pd.Period(ms.eval_start, "M") < o <= sel_end_m]
     onset_test = [
-        o
-        for o in onsets
-        if o > pd.Period(ms.selection_end, "M") + 0
-        and (test_p.index.size and o <= pd.Period(test_p.index.max(), "M") + h)
+        o for o in onsets if o > sel_end_m and test_p.index.size and o <= pd.Period(test_p.index.max(), "M") + h
     ]
 
     for m in sel_p.columns:

@@ -12,10 +12,12 @@ Layers (under data/, git-ignored):
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from typing import Any
 
 import duckdb
+import numpy as np
 import pandas as pd
 
 from macrosignal.paths import layer
@@ -64,13 +66,28 @@ def read_meta(name: str) -> Any | None:
     return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
 
 
+def _json_safe(x: Any) -> Any:
+    """Replace NaN/inf with None so metrics.json is valid JSON for non-Python readers."""
+    if isinstance(x, dict):
+        return {k: _json_safe(v) for k, v in x.items()}
+    if isinstance(x, list | tuple):
+        return [_json_safe(v) for v in x]
+    if isinstance(x, float | np.floating):
+        return float(x) if math.isfinite(x) else None
+    if x is pd.NaT:
+        return None
+    return x
+
+
 def save_model_artifacts(result) -> Path:
     """Write a versioned model run to models/<version>/ and point models/latest.json at it."""
     d = layer("models") / result.version
     d.mkdir(parents=True, exist_ok=True)
     result.predictions.to_parquet(d / "predictions.parquet", index=False)
     result.explanations.to_parquet(d / "explanations.parquet", index=False)
-    (d / "metrics.json").write_text(json.dumps(result.metrics, indent=2, default=str), encoding="utf-8")
+    (d / "metrics.json").write_text(
+        json.dumps(_json_safe(result.metrics), indent=2, default=str, allow_nan=False), encoding="utf-8"
+    )
     (layer("models") / "latest.json").write_text(json.dumps({"version": result.version}), encoding="utf-8")
     return d
 

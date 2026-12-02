@@ -146,7 +146,7 @@ def render(state: AppState) -> None:
 def _recession_card(state: AppState) -> None:
     """Show a probability only if the selected model passed the pre-registered acceptance test."""
     if state.models is None:
-        card("Recession probability (6m / 12m)", "Not shown", "No model backtest available yet.")
+        card("Recession probability (6m / 12m)", "Not shown", state.model_note or "No model backtest available yet.")
         return
     metrics = state.models[0]
     if metrics["protocol"].get("synthetic"):
@@ -164,8 +164,11 @@ def _recession_card(state: AppState) -> None:
     parts = []
     for h, ok in passed.items():
         live = metrics["live"][h]
-        sel = live["selected_model"]
-        parts.append(f"{h}m: {100 * live['models'][sel]:.0f}%" if ok else f"{h}m: not validated")
+        p = live["models"].get(live["selected_model"])
+        if ok and p is not None:
+            parts.append(f"{h}m: {100 * p:.0f}%")
+        else:
+            parts.append(f"{h}m: not validated" if not ok else f"{h}m: no complete data for the latest month")
     card(
         "Recession probability (experimental)",
         " · ".join(parts),

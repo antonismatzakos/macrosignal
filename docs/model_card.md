@@ -39,30 +39,33 @@ There is no class reweighting and no recalibration.
 ## Validation
 
 - Expanding-window walk-forward, refitted each January. A training label is used only once it could have been known: t + h + 12 months, or after the NBER peak announcement.
-- **Selection period** (forecast dates 1985–1999): contains **one** recession onset (1990).
-- **Final test period** (2000 to the latest month with a known outcome): three onsets (2001, 2008, 2020). It was not used for any choice.
+- **Selection period** (forecast dates 1985–1999 whose whole horizon ends by December 1999): contains **one** recession onset (1990). Forecasts from the last h months of 1999 are **purged**: their labels depend on what happened in 2000, so they are used neither for choices nor for the final test.
+- **Final test period** (2000 onward): three onsets (2001, 2008, 2020). It was not used for any choice. A month is scored only once its label is confirmed by the same rule as training labels (t + h + 12 months have passed, or the onset was announced), so the test ends 2025-05 at 6 months and 2024-11 at 12 months. Later months are "live" and unscored.
+- Each recession onset is counted in exactly one period.
 
-### Final-test results (run 2026-12-02, ALFRED vintages)
+### Final-test results (run 2026-12-02, ALFRED vintages, after the review fixes)
 
 | h | Model | ROC-AUC | PR-AUC | Brier | Brier skill vs event rate | Onsets detected |
 |---|---|---|---|---|---|---|
-| 6 | Event rate | 0.35 | 0.06 | 0.060 | 0 | – |
-| 6 | Yield-curve logit | 0.82 | 0.15 | 0.094 | −0.58 | 3/3 |
-| 6 | **Logistic C=0.1 (selected)** | 0.76 | 0.12 | 0.112 | **−0.87** | 2/3 (missed 2020) |
-| 6 | LightGBM (not admitted) | 0.80 | 0.14 | 0.114 | −0.91 | 3/3 |
-| 12 | Event rate | 0.34 | 0.12 | 0.115 | 0 | – |
-| 12 | Yield-curve logit | 0.86 | 0.32 | 0.143 | −0.24 | 3/3 |
-| 12 | **Logistic C=0.1 (selected)** | 0.79 | 0.24 | 0.206 | **−0.79** | 2/3 (missed 2020) |
-| 12 | LightGBM (not admitted) | 0.80 | 0.25 | 0.185 | −0.60 | 2/3 |
+| 6 | Event rate | 0.33 | 0.06 | 0.062 | 0 | – |
+| 6 | Yield-curve logit | 0.82 | 0.16 | 0.098 | −0.57 | 3/3 |
+| 6 | **Logistic C=0.1 (selected)** | 0.79 | 0.14 | 0.111 | **−0.79** | 2/3 (missed 2020) |
+| 6 | LightGBM (not admitted) | 0.83 | 0.16 | 0.112 | −0.81 | 3/3 |
+| 12 | Event rate | 0.33 | 0.12 | 0.119 | 0 | – |
+| 12 | Yield-curve logit | 0.87 | 0.34 | 0.135 | −0.13 | 3/3 |
+| 12 | **Logistic C=0.1 (selected)** | 0.83 | 0.29 | 0.174 | **−0.46** | 2/3 (missed 2020) |
+| 12 | LightGBM (not admitted) | 0.84 | 0.30 | 0.154 | −0.29 | 2/3 |
 
-The composite risk score, used as a ranking signal for the same target, has a test ROC-AUC of 0.81 at 6 months and 0.79 at 12 months.
+The composite risk score, used as a ranking signal for the same target, has a test ROC-AUC of 0.82 at 6 months and 0.80 at 12 months.
+
+**Review corrections (2026-12-02).** An independent code review found that the first run (a) let selection-period choices see labels decided by 2000 outcomes, (b) scored the latest ~12 months against NBER zeros that are not yet confirmed, and (c) could count an onset near the boundary in both periods. All three were implementation errors against the pre-registered protocol, not changes to it. After fixing them, every choice (C, LightGBM admission, selected model) is unchanged and acceptance still fails at both horizons. The first run's selected-model figures were AUC 0.76/0.79 and Brier skill −0.87/−0.79 at 6/12 months.
 
 **Reading the results.**
 
-- The models **rank** months reasonably well (AUC around 0.76–0.86).
+- The models **rank** months reasonably well (AUC around 0.79–0.87).
 - Their **probabilities are badly overconfident** out of sample, so every model loses to the constant event rate on Brier score.
 - Two episodes drive this:
-  - The 2022–2025 yield-curve inversion, which was followed by no recession up to the latest data. The 12-month probability was near 1.0 for most of 2023–2024.
+  - The 2022–2024 yield-curve inversion, which was followed by no recession within the confirmed test window. The 12-month probability was near 1.0 for most of 2023–2024.
   - The months after the 2020 recession. Extreme Sahm-rule and claims readings were extrapolated to probabilities near 1.0.
 - COVID-19 (an exogenous shock) is missed by the multivariate models. The yield-curve logit "detects" it only because the curve inverted in 2019 for unrelated reasons.
 

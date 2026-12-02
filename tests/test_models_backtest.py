@@ -5,7 +5,13 @@ import pandas as pd
 import pytest
 
 from macrosignal.backtesting import metrics as M
-from macrosignal.backtesting.walkforward import _training_rows, design_matrix, run_backtest
+from macrosignal.backtesting.walkforward import (
+    BacktestError,
+    _training_rows,
+    assign_periods,
+    design_matrix,
+    run_backtest,
+)
 from macrosignal.config import load_model_settings
 from macrosignal.features.builder import build_features, month_ends
 from macrosignal.ingestion.providers import SyntheticProvider
@@ -110,7 +116,7 @@ def test_backtest_is_reproducible_and_flags_synthetic(synthetic_panel, settings)
     pd.testing.assert_frame_equal(a.predictions, b.predictions)
     assert a.metrics["protocol"]["synthetic"] is True
     P = a.predictions
-    assert set(P["period"]) <= {"selection", "test", "live"}
+    assert set(P["period"]) <= {"selection", "purged", "test", "live"}
     assert ((P["p"] >= 0) & (P["p"] <= 1)).all()
     # every prediction's model was fitted strictly before the forecast date's block and on past rows only
     assert (P["refit"] <= P["asof"]).all()
@@ -118,3 +124,64 @@ def test_backtest_is_reproducible_and_flags_synthetic(synthetic_panel, settings)
         ch = a.metrics["horizons"][str(h)]["choices"]
         assert ch["selected_model"] in {"yield_curve_logit", ch["best_logistic"], "lightgbm"}
         assert "passed" in a.metrics["horizons"][str(h)]["acceptance"]
+
+
+def test_periods_purge_selection_and_confirm_test_labels(settings):
+    ms = load_model_settings()
+    sel_end, last = pd.Timestamp("1999-12-31"), pd.Timestamp("2026-11-30")
+    onset = pd.Period("2001-04", "M")
+    ann = {onset: pd.Timestamp("2001-11-26")}
+    rows = [
+        ("1998-12-31", 12, 0, None),  # horizon ends 1999-12: selection
+        ("1999-06-30", 12, 0, None),  # horizon reaches 2000-06: purged (would leak test outcomes)
+        ("2000-06-30", 12, 1, onset),  # announced onset: test
+        ("2025-06-30", 12, 0, None),  # 2026-06 + 12m confirmation > 2026-11: not yet confirmed -> live
+        ("2023-06-30", 12, 0, None),  # 2024-06 + 12 <= 2026-11: test
+        ("2026-10-31", 12, None, None),  # outcome unknown: live
+    ]
+    P = pd.DataFrame(rows, columns=["asof", "horizon", "y", "onset_month"])
+    P["asof"] = pd.to_datetime(P["asof"])
+    out = assign_periods(P, sel_end, last, ann, ms)
+    assert list(out["period"]) == ["selection", "purged", "test", "live", "test", "live"]
+
+
+def test_each_onset_scored_in_one_period_only(synthetic_panel, settings):
+    obs, feats, scores = synthetic_panel
+    ms = load_model_settings().model_copy(
+        update={"eval_start": "1985-01-31", "selection_end": "1997-12-31", "min_training_positives": 3}
+    )
+    res = run_backtest(feats, scores, obs, settings, ms)
+    for h, H in res.metrics["horizons"].items():
+        for m, r in H["models"].items():
+            sel = {e["onset"] for e in r.get("selection", {}).get("events", [])}
+            test = {e["onset"] for e in r.get("test", {}).get("events", [])}
+            assert not sel & test, (h, m, sel & test)
+            assert all(pd.Period(o, "M") <= pd.Period(ms.selection_end, "M") for o in sel)
+    P = res.predictions
+    sel_rows = P[P["period"] == "selection"]
+    assert len(sel_rows) and all(
+        (a.to_period("M") + int(h)) <= pd.Period(ms.selection_end, "M")
+        for a, h in zip(sel_rows["asof"], sel_rows["horizon"], strict=True)
+    )
+
+
+def test_backtest_without_enough_positives_raises_clear_error(synthetic_panel, settings):
+    obs, feats, scores = synthetic_panel
+    ms = load_model_settings().model_copy(update={"min_training_positives": 10_000})
+    with pytest.raises(BacktestError):
+        run_backtest(feats, scores, obs, settings, ms)
+
+
+def test_metrics_json_is_strict(synthetic_panel, settings):
+    import json
+
+    from macrosignal.storage import save_model_artifacts
+
+    obs, feats, scores = synthetic_panel
+    ms = load_model_settings().model_copy(
+        update={"eval_start": "1985-01-31", "selection_end": "1997-12-31", "min_training_positives": 3}
+    )
+    d = save_model_artifacts(run_backtest(feats, scores, obs, settings, ms))
+    text = (d / "metrics.json").read_text(encoding="utf-8")
+    json.loads(text, parse_constant=lambda c: (_ for _ in ()).throw(ValueError(c)))
+    assert pd.read_parquet(d / "predictions.parquet")["period"].notna().all()

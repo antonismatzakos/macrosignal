@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
-from state import AppState, recession_periods
+from state import AppState, recession_periods, selection_years
 from ui import INK_2, add_recessions, banner, base_layout, recession_caption, setup_page
 
 THRESHOLD = 40.0  # lower edge of the provisional "Elevated" band; NOT optimised on any data
@@ -26,7 +26,11 @@ def render(state: AppState) -> None:
     tab1, tab2 = st.tabs(["Recession-onset models (walk-forward)", "Composite score (descriptive)"])
     with tab1:
         if state.models is None:
-            banner("No model backtest artefacts found. Run <code>python -m macrosignal backtest</code>.", "warn")
+            banner(
+                state.model_note
+                or "No model backtest artefacts found. Run <code>python -m macrosignal backtest</code>.",
+                "warn",
+            )
         else:
             models_section(state)
     with tab2:
@@ -156,6 +160,10 @@ MODEL_LABELS = {
 }
 
 
+def _fmt(x, spec: str) -> str:
+    return "n/a" if x is None or x != x else format(x, spec)
+
+
 def _label(m: str) -> str:
     if m.startswith("logistic_C"):
         return f"Regularised logistic (C={m.removeprefix('logistic_C')})"
@@ -165,7 +173,7 @@ def _label(m: str) -> str:
 def models_section(state: AppState) -> None:
     metrics, preds, _ = state.models
     proto = metrics["protocol"]
-    test_start = int(proto["selection_end"][:4]) + 1
+    sel_years, test_start = selection_years(proto)
     hz = st.radio(
         "Horizon",
         list(metrics["horizons"]),
@@ -183,8 +191,8 @@ def models_section(state: AppState) -> None:
     if proto.get("synthetic"):
         banner("<b>These results come from SYNTHETIC data and say nothing about real recessions.</b>", "synth")
     banner(
-        f"Selected on 1985-1999 data only: <b>{_label(sel)}</b>. {verdict} "
-        f"(final test {test_start}+: Brier skill vs event rate {acc['brier_skill']:+.2f}, "
+        f"Selected on {sel_years} data only: <b>{_label(sel)}</b>. {verdict} "
+        f"(final test {test_start}+: Brier skill vs event rate {_fmt(acc['brier_skill'], '+.2f')}, "
         f"recessions detected {acc['events_detected']}/{acc['events_total']}; needed skill > 0 and at least 2 detected). "
         f"Walk-forward, expanding window, refit each January, labels used only once NBER had announced them. "
         f"Trained {proto['trained_at'][:10]}, version {metrics['version']}.",
@@ -214,7 +222,7 @@ def models_section(state: AppState) -> None:
         fig.add_hline(
             y=thr,
             line=dict(color=INK_2, dash="dash", width=1),
-            annotation_text=f"alarm threshold {thr:.2f} (set on 1985-99)",
+            annotation_text=f"alarm threshold {thr:.2f} (set on {sel_years})",
             annotation_font_color=INK_2,
         )
     fig.add_vline(x=pd.Timestamp(proto["selection_end"]), line=dict(color=INK_2, width=1))
@@ -242,7 +250,7 @@ def models_section(state: AppState) -> None:
             rows.append(
                 {
                     "Model": _label(name),
-                    "Period": "1985-1999 (selection)" if per == "selection" else f"{test_start}+ (final test)",
+                    "Period": f"{sel_years} (selection)" if per == "selection" else f"{test_start}+ (final test)",
                     "ROC-AUC": x.get("roc_auc"),
                     "PR-AUC": x.get("pr_auc"),
                     "Brier": x.get("brier"),

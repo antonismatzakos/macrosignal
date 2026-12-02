@@ -87,7 +87,7 @@ These are deliberately not used: ICE BofA HY OAS and the S&P 500 (reproduction n
 
 ## Limitations
 
-- Monitoring-only. The recession models rank risk reasonably well out of sample (ROC-AUC 0.76–0.86), but their probabilities lost to a constant base rate on Brier score, so they are not shown as probabilities.
+- Monitoring-only. The recession models rank risk reasonably well out of sample (ROC-AUC 0.79–0.87), but their probabilities lost to a constant base rate on Brier score, so they are not shown as probabilities.
 - Without vintages, the history is a revised-data reconstruction that uses assumed release lags. NFCI and STLFSI4 are re-estimated by their publishers every week.
 - There have been about 8 recessions since 1960, so any performance figure is statistically fragile.
 - Equity-crash modelling is disabled until a licensed long equity index history is available.

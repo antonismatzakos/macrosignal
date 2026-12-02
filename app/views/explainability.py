@@ -3,7 +3,7 @@ from __future__ import annotations
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
-from state import AppState
+from state import AppState, selection_years
 from ui import CATEGORY_COLOR, add_recessions, banner, base_layout, recession_caption, setup_page
 
 
@@ -80,9 +80,10 @@ def model_section(state: AppState) -> None:
     st.divider()
     st.header("Recession-onset models")
     if state.models is None:
-        st.info("No model artefacts yet.")
+        st.info(state.model_note or "No model artefacts yet.")
         return
     metrics, _, expl = state.models
+    sel_years, _ = selection_years(metrics["protocol"])
     banner(
         "See the backtesting page for whether these models passed the pre-registered test; either way they are "
         "experimental. Coefficients and SHAP values show what the fitted model leans on, "
@@ -127,9 +128,9 @@ def model_section(state: AppState) -> None:
             st.plotly_chart(fig, width="stretch")
             adm = metrics["horizons"][h]["choices"]["lightgbm_admitted"]
             st.caption(
-                "LightGBM was admitted (beat the logistic model on 1985-1999)."
+                f"LightGBM was admitted (beat the logistic model on {sel_years})."
                 if adm
-                else "LightGBM was not admitted: it did not beat the logistic model on 1985-1999. Shown for transparency."
+                else f"LightGBM was not admitted: it did not beat the logistic model on {sel_years}. Shown for transparency."
             )
     lt = e[(e["kind"] == "latest_contribution") & (e["model"] == best)].sort_values("value")
     if len(lt):

@@ -70,7 +70,7 @@ def cmd_score() -> int:
 
 
 def cmd_backtest() -> int:
-    from macrosignal.backtesting.walkforward import run_backtest
+    from macrosignal.backtesting.walkforward import BacktestError, run_backtest
     from macrosignal.config import load_model_settings
     from macrosignal.storage import save_model_artifacts
 
@@ -78,9 +78,13 @@ def cmd_backtest() -> int:
     if feats is None:
         print("No features; run features first.", file=sys.stderr)
         return 2
-    res = run_backtest(
-        feats, read_frame("scores", "scores"), read_observations(), load_settings(), load_model_settings()
-    )
+    try:
+        res = run_backtest(
+            feats, read_frame("scores", "scores"), read_observations(), load_settings(), load_model_settings()
+        )
+    except BacktestError as exc:
+        print(f"Backtest not possible: {exc}", file=sys.stderr)
+        return 2
     path = save_model_artifacts(res)
     for h, m in res.metrics["horizons"].items():
         sel = m["choices"]["selected_model"]
