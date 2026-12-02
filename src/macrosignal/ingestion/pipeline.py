@@ -120,5 +120,5 @@ def build_processed(registry: Registry) -> pd.DataFrame:
             frames.append(df)
     out = coerce(pd.concat(frames, ignore_index=True)) if frames else empty_observations()
     out.to_parquet(observations_path(), index=False)
-    write_meta("validation", {"checked_at": pd.Timestamp.now(tz=None).isoformat(timespec="seconds"), "series": report})
+    write_meta("validation", {"checked_at": pd.Timestamp.now(tz="UTC").isoformat(timespec="seconds"), "series": report})
     return out

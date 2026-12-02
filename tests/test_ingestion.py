@@ -201,7 +201,7 @@ def test_api_key_never_reaches_refresh_log_health_or_meta(registry, monkeypatch)
     stored = (layer("meta") / "refresh_log.json").read_text(encoding="utf-8")
     assert secret not in stored
 
-    # a log written before redaction existed is healed on read and by scrub_meta
+    # a log written before redaction existed is healed on disk by scrub_meta
     (layer("meta") / "old.json").write_text(f'{{"message": "x?api_key={secret}&y"}}', encoding="utf-8")
     assert scrub_meta() == 1 and secret not in (layer("meta") / "old.json").read_text(encoding="utf-8")
 
@@ -255,6 +255,28 @@ def test_registered_key_and_corrupt_meta_are_redacted(monkeypatch):
     assert k not in str(redact_obj({f"https://x/?api_key={k}": "failed"}))
     bad = layer("meta") / "broken.json"
     bad.write_text(f'{{"m": "api_key={k}', encoding="utf-8")  # truncated JSON holding a key
-    assert read_meta("broken") is None and k not in bad.read_text(encoding="utf-8")
-    bad.write_text(f'{{"m": "api_key={k}', encoding="utf-8")
+    assert read_meta("broken") is None  # corrupt metadata is treated as missing, never raises
     assert scrub_meta() >= 1 and k not in bad.read_text(encoding="utf-8")
+
+
+def test_read_meta_redacts_without_writing(monkeypatch):
+    from macrosignal.storage import layer, read_meta
+
+    monkeypatch.delenv("FRED_API_KEY", raising=False)
+    k = "1234567890abcdef1234567890abcdef"
+    p = layer("meta") / "legacy.json"
+    p.write_text(f'{{"m": "?api_key={k}"}}', encoding="utf-8")
+    before = p.stat().st_mtime_ns
+    assert read_meta("legacy") == {"m": "?api_key=***"}
+    assert p.stat().st_mtime_ns == before  # reads never race with writers
+
+
+def test_cli_survives_unwritable_metadata(monkeypatch, capsys):
+    from macrosignal import cli
+
+    def boom():
+        raise PermissionError("read-only data dir")
+
+    monkeypatch.setattr(cli, "scrub_meta", boom)
+    assert cli.main(["health"]) == 2  # no data yet, but no traceback either
+    assert "could not scrub" in capsys.readouterr().err

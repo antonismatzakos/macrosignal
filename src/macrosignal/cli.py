@@ -4,7 +4,9 @@ python -m macrosignal refresh [--full] [--synthetic]   fetch data (provider chos
 python -m macrosignal features                          build point-in-time feature panel
 python -m macrosignal score                             compute composite scores
 python -m macrosignal all [--synthetic]                 refresh + features + score + backtest
-python -m macrosignal health                             print data health table
+python -m macrosignal backtest                          walk-forward model backtest (exit 2 if not possible)
+python -m macrosignal health [--strict]                 print data health table; exit 2 if there is no data;
+                                                        --strict: exit 1 when the data is not fit to publish
 """
 
 from __future__ import annotations
@@ -62,7 +64,9 @@ def cmd_score() -> int:
     scores, contribs = score_panel(feats, reg, st)
     write_frame(scores, "scores", "scores")
     write_frame(contribs, "scores", "contributions")
-    write_meta("score_run", {"scored_at": pd.Timestamp.now(tz=None).isoformat(timespec="seconds"), "rows": len(scores)})
+    write_meta(
+        "score_run", {"scored_at": pd.Timestamp.now(tz="UTC").isoformat(timespec="seconds"), "rows": len(scores)}
+    )
     last = scores.iloc[-1]
     print(
         f"latest {last['asof'].date()}: composite={last['composite']:.1f} band={last['band']} reliable={last['reliable']}"
@@ -167,7 +171,10 @@ def main(argv: list[str] | None = None) -> int:
     hp.add_argument("--strict", action="store_true", help="exit 1 if critical data is stale/missing or unreliable")
     sub.add_parser("backtest")
     args = p.parse_args(argv)
-    scrub_meta()  # never carry an API key forward in stored metadata
+    try:  # never carry an API key forward in stored metadata; a read-only data dir must not stop the command
+        scrub_meta()
+    except OSError as exc:
+        print(f"WARNING could not scrub stored metadata: {exc}", file=sys.stderr)
     if args.cmd == "refresh":
         return cmd_refresh(args.full, args.synthetic)
     if args.cmd == "features":

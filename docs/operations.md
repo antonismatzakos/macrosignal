@@ -6,14 +6,14 @@ How to deploy, run and look after MacroSignal. For the data flow see [architectu
 
 | Job | Where | When | What it does | Fails when |
 |---|---|---|---|---|
-| CI (`ci.yml`) | GitHub Actions | every push and PR | ruff, pytest (synthetic, no network), synthetic pipeline smoke run, checks `health --strict` rejects synthetic data, builds and starts the Docker image and loads the app modules inside it | lint, a test, the smoke run or the container health check fails |
+| CI (`ci.yml`) | GitHub Actions | pushes to `main` and every PR | ruff, pytest (synthetic, no network), synthetic pipeline smoke run, checks `health --strict` rejects synthetic data, builds and starts the Docker image and loads the app modules inside it | lint, a test, the smoke run or the container health check fails |
 | Data refresh (`refresh.yml`) | GitHub Actions | weekdays 13:30 UTC, or by hand | FRED/ALFRED download (full vintage history in vintage mode, incremental otherwise), validation, features, scores, `health --strict`; writes a job summary | `FRED_API_KEY` missing, every series fails, or `health --strict` fails, including when any series the pipeline uses (active indicator inputs or the NBER label) failed to download or validate (see §4) |
 | Model retrain (`retrain.yml`) | GitHub Actions | 3rd of each month 06:00 UTC, or by hand | full vintage download, the pre-registered walk-forward backtest and final refit, `health --strict`; uploads versioned model artefacts (90 days) and writes the acceptance verdict to the job summary | same as refresh, or the backtest cannot run |
 | Dashboard | Streamlit Community Cloud or Docker | on demand | refreshes its own data when it is older than 12 hours (in vintage mode a full vintage download of a minute or two, inside the first page load after that); re-runs the backtest only when a new month of data arrives or the stored run is missing or out of date | never blocks: if a refresh fails it keeps showing the last stored data and says so on Data health |
 
-The workflows keep their outputs as **private workflow artifacts** and never commit data, because several series are copyrighted (see §6). The dashboard does not read those artifacts; it keeps its own data directory.
+The workflows keep their outputs as workflow artifacts and never commit data. Artifacts can be downloaded by anyone with read access to the repository, so they are private only while the repository is private, because several series are copyrighted (see §6). The dashboard does not read those artifacts; it keeps its own data directory.
 
-Scheduled GitHub workflows are paused automatically after 60 days without repository activity. GitHub emails the repository owner before that happens; re-enable them under **Actions**.
+In a **public** repository, GitHub pauses scheduled workflows after 60 days without repository activity (it emails the owner first); re-enable them under **Actions**. Private repositories are not paused.
 
 ## 2. Secrets and settings
 
@@ -83,7 +83,8 @@ Before making the dashboard public or using it commercially:
 - [ ] Display permission confirmed for the copyrighted series: Chicago Fed (NFCI), St. Louis Fed (STLFSI4, USREC), Cboe (VIXCLS). Research item L-1.
 - [ ] Moody's permission for any commercial use of the Baa spread. Research item L-2.
 - [ ] Attribution section of the README visible in the app (Methodology page) and kept up to date.
-- [ ] `data/` still git-ignored; no raw data in images, releases or artifacts made public.
+- [ ] `data/` still git-ignored; no raw data in images or releases.
+- [ ] Repository kept private, or the artifact upload steps in `refresh.yml` and `retrain.yml` removed before making it public (artifacts are downloadable by anyone who can read the repository).
 - [ ] Disclaimer shown on every page (sidebar): research tool, not investment advice, not a probability.
 - [ ] Model card current, and the Overview shows probabilities only if the pre-registered acceptance test passed on real data.
 

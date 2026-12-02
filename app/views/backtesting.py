@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
-from state import AppState, recession_periods, selection_years
+from state import AppState, fmt_utc, recession_periods, selection_years
 from ui import INK_2, add_recessions, banner, base_layout, recession_caption, setup_page
 
 THRESHOLD = 40.0  # lower edge of the provisional "Elevated" band; NOT optimised on any data
@@ -209,7 +209,7 @@ def models_section(state: AppState) -> None:
         f"(final test {test_start}+: Brier skill vs event rate {_fmt(acc['brier_skill'], '+.2f')}, "
         f"recessions detected {acc['events_detected']}/{acc['events_total']}; {_needed(proto)}). "
         f"Walk-forward, expanding window, refit each January, labels used only once NBER had announced them. "
-        f"Trained {proto['trained_at'][:10]}, version {metrics['version']}.",
+        f"Trained {fmt_utc(proto.get('trained_at'))}, version {metrics['version']}.",
         "info" if acc["passed"] else "warn",
     )
 

@@ -42,4 +42,4 @@ def render(state: AppState) -> None:
         vt["failures"] = vt["failures"].map(lambda x: "; ".join(x))
         vt["warnings"] = vt["warnings"].map(lambda x: "; ".join(x))
         st.dataframe(vt, hide_index=True, width="stretch")
-        st.caption(f"Checked at {v.get('checked_at')}")
+        st.caption(f"Checked at {fmt_utc(v.get('checked_at'))}")

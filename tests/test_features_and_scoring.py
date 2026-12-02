@@ -201,3 +201,25 @@ def test_health_gate_fails_on_refresh_failure_of_used_series(registry):
     assert not v["ok"] and "HTTP 400" in v["errors"][0]
     log["series"][0]["status"] = "ok"
     assert health_verdict(health, registry, scores, log)["ok"]
+
+
+def test_summary_markdown_blanks_missing_values(registry):
+    from macrosignal.reporting.health import health_verdict, summary_markdown
+
+    health = pd.DataFrame(
+        [
+            {
+                "series_id": "NFCI",
+                "status": "stale",
+                "age_days": 25.0,
+                "max_age_days": 21.0,
+                "synthetic": False,
+                "last_observation": "2026-11-01",
+                "last_available": "2026-11-05",
+            },
+            {"series_id": "BAA", "status": "missing"},
+        ]
+    )
+    v = health_verdict(health, registry, None)
+    md = summary_markdown(health, v)
+    assert "nan" not in md and "25.0" not in md and "(25 days old, limit 21)" in " ".join(v["errors"])

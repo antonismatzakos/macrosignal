@@ -65,27 +65,16 @@ def write_meta(name: str, payload: Any) -> None:
 
 
 def read_meta(name: str) -> Any | None:
-    from macrosignal.ingestion.providers import redact, redact_obj
+    """Read stored metadata with API keys redacted. Never writes (healing on disk is `scrub_meta`'s job)."""
+    from macrosignal.ingestion.providers import redact_obj
 
     p = layer("meta") / f"{name}.json"
     if not p.exists():
         return None
-    raw = p.read_text(encoding="utf-8")
     try:
-        data = json.loads(raw)
-    except ValueError:  # corrupt file: redact its text in place and treat it as missing
-        try:
-            _atomic_write(p, redact(raw))
-        except OSError:
-            pass
+        return redact_obj(json.loads(p.read_text(encoding="utf-8")))
+    except ValueError:  # corrupt file: treat as missing
         return None
-    clean = redact_obj(data)
-    if clean != data:  # heal metadata written before keys were redacted; never fail a read over it
-        try:
-            _atomic_write(p, json.dumps(clean, indent=2))
-        except OSError:
-            pass
-    return clean
 
 
 def scrub_meta() -> int:
@@ -107,7 +96,10 @@ def scrub_meta() -> int:
         except ValueError:  # not valid JSON: fall back to redacting the text
             text = redact(raw)
         if text != raw:
-            _atomic_write(p, text)
+            try:
+                _atomic_write(p, text)
+            except OSError:
+                continue
             fixed += 1
     return fixed
 

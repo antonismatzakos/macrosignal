@@ -86,7 +86,7 @@ def health_verdict(
         if r.status == "missing":
             (errors if r.series_id in required else warnings).append(f"{r.series_id}: no data")
         elif r.status == "stale":
-            msg = f"{r.series_id}: stale ({r.age_days} days old, limit {r.max_age_days})"
+            msg = f"{r.series_id}: stale ({_cell(r.age_days)} days old, limit {_cell(r.max_age_days)})"
             (errors if r.series_id in crit else warnings).append(msg)
     if "synthetic" in health.columns and health["synthetic"].fillna(False).astype(bool).any():
         errors.append("data is synthetic")
@@ -98,6 +98,15 @@ def health_verdict(
         if not bool(latest["reliable"]):
             errors.append(f"latest composite unreliable: {latest.get('reliability_notes') or 'see reliability rules'}")
     return {"ok": not errors, "errors": errors, "warnings": warnings, "latest": latest}
+
+
+def _cell(v) -> str:
+    """Blank for missing values; whole numbers without a trailing .0."""
+    if v is None or (not isinstance(v, str) and pd.isna(v)):
+        return ""
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return str(v)
 
 
 def summary_markdown(health: pd.DataFrame, verdict: dict) -> str:
@@ -116,7 +125,7 @@ def summary_markdown(health: pd.DataFrame, verdict: dict) -> str:
     lines += ["", "| Series | Status | Last observation | Available | Age (days) |", "|---|---|---|---|---|"]
     for r in health.itertuples(index=False):
         lines.append(
-            f"| {r.series_id} | {r.status} | {getattr(r, 'last_observation', '')} | "
-            f"{getattr(r, 'last_available', '')} | {getattr(r, 'age_days', '')} |"
+            f"| {r.series_id} | {r.status} | {_cell(getattr(r, 'last_observation', None))} | "
+            f"{_cell(getattr(r, 'last_available', None))} | {_cell(getattr(r, 'age_days', None))} |"
         )
     return "\n".join(lines) + "\n"
