@@ -1,8 +1,9 @@
 name: Model retrain
 
 # Separate from the daily data refresh. Rebuilds features from a fresh vintage download, reruns the
-# pre-registered walk-forward backtest and the final refit, and uploads the versioned artefacts
-# (predictions, metrics incl. acceptance verdict, explanations) as a private workflow artifact.
+# pre-registered walk-forward backtest and the final refit, and writes the acceptance verdict to the
+# job summary. The model artefacts stay on the runner and are discarded: they are built from
+# third-party copyrighted series (docs/research.md), so they are not uploaded as workflow artifacts.
 
 on:
   schedule:
@@ -33,16 +34,3 @@ jobs:
           if [ -z "$FRED_API_KEY" ]; then echo "::error::FRED_API_KEY secret is not set"; exit 1; fi
           python -m macrosignal all --full
           python -m macrosignal health --strict
-      - name: Redact keys from stored metadata
-        id: scrub
-        if: always()
-        env:
-          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
-        run: python -c "from macrosignal.storage import scrub_meta; scrub_meta()"
-      - name: Upload versioned model artefacts (private)
-        if: always() && steps.scrub.outcome == 'success'
-        uses: actions/upload-artifact@v4
-        with:
-          name: macrosignal-models-${{ github.run_id }}
-          path: data/models
-          retention-days: 90
