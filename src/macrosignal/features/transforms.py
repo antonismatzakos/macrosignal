@@ -45,12 +45,12 @@ def realised_vol_monthly(s: pd.Series, min_days: int = REALISED_VOL_MIN_DAYS) ->
     """
     s = s.dropna().sort_index()
     if len(s) < 2:
-        return pd.Series(dtype=float)
+        return pd.Series(dtype=float, index=pd.DatetimeIndex([]))
     gap_days = s.index.to_series().diff().dt.days.iloc[1:]
     d = 100.0 * s.diff().iloc[1:]
     d = d[(gap_days <= REALISED_VOL_MAX_GAP_DAYS).to_numpy()]  # a change across a data hole is not a daily move
     if d.empty:
-        return pd.Series(dtype=float)
+        return pd.Series(dtype=float, index=pd.DatetimeIndex([]))
     key = d.index.to_period("M")
     g = d.groupby(key)
     vol = g.std(ddof=1).where(g.count() >= min_days)

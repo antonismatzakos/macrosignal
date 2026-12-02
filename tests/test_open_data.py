@@ -188,3 +188,15 @@ def test_realised_vol_skips_incomplete_current_month(registry, settings):
     end = build_features(obs, registry, settings, pd.DatetimeIndex([pd.Timestamp("2015-06-30")]))
     assert mid.set_index("indicator_id").loc["TSY_VOL", "observation_month"] == pd.Timestamp("2015-05-01")
     assert end.set_index("indicator_id").loc["TSY_VOL", "observation_month"] == pd.Timestamp("2015-06-01")
+
+
+def test_missing_dgs10_does_not_crash_features(registry, settings):
+    end = pd.Timestamp("2010-12-31")
+    obs = pd.concat(
+        [SyntheticProvider(end=end).fetch(s, c) for s, c in registry.active_raw_series.items() if s != "DGS10"]
+    )
+    f = build_features(
+        obs, registry, settings, pd.DatetimeIndex([pd.Timestamp("2010-11-30"), pd.Timestamp("2010-12-02")])
+    )
+    assert f.set_index("indicator_id").loc["TSY_VOL"]["signal"].isna().all()
+    assert realised_vol_monthly(pd.Series(dtype=float)).index.dtype.kind == "M"

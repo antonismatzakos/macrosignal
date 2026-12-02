@@ -74,7 +74,7 @@ def models_verdict(models: tuple[dict, pd.DataFrame, pd.DataFrame] | None) -> st
 
 def _secrets_to_env() -> None:
     try:
-        for k in ("FRED_API_KEY", "MACROSIGNAL_ALLOW_CSV", "MACROSIGNAL_VINTAGES"):
+        for k in ("FRED_API_KEY", "MACROSIGNAL_ALLOW_CSV", "MACROSIGNAL_VINTAGES", "MACROSIGNAL_RESTRICTED_SOURCES"):
             if k in st.secrets and not os.environ.get(k):
                 os.environ[k] = str(st.secrets[k])
     except Exception:  # no secrets file is normal locally

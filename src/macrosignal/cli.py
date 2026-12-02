@@ -186,7 +186,9 @@ def cmd_health(strict: bool = False) -> int:
         return 2
     other = {
         k: v
-        for k, v in stored_modes(read_meta("refresh_log"), None, read_frame("scores", "scores")).items()
+        for k, v in stored_modes(
+            read_meta("refresh_log"), read_frame("features", "features"), read_frame("scores", "scores")
+        ).items()
         if v != reg.mode
     }
     if other:
