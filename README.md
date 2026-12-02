@@ -4,7 +4,7 @@
 
 MacroSignal collects official macro-financial data, rebuilds what was actually known at each date in the past, and turns it into an explainable composite risk score, a systemic stress score and an interactive Streamlit dashboard. It treats **recessions**, **equity crashes** and **banking crises** as three separate events.
 
-> **Status: v0.3, monitoring-only.** Phase 3 recession-onset models were backtested under a pre-registered protocol and failed its out-of-sample acceptance test (see [docs/model_card.md](docs/model_card.md)), so the app shows no recession or crash probabilities. The composite score is a relative risk index (0–100), **not a probability**. See [PLAN.md](PLAN.md).
+> **Status: v0.4, monitoring-only.** Phase 3 recession-onset models were backtested under a pre-registered protocol and failed its out-of-sample acceptance test (see [docs/model_card.md](docs/model_card.md)), so the app shows no recession or crash probabilities. The composite score is a relative risk index (0–100), **not a probability**. See [PLAN.md](PLAN.md).
 
 ![Overview](docs/images/overview.png)
 
@@ -18,14 +18,14 @@ MacroSignal collects official macro-financial data, rebuilds what was actually k
 
 | Indicators | Historical check |
 |---|---|
-| ![Indicators](docs/images/indicators.png) | ![Backtesting](docs/images/backtesting.png) |
+| ![Indicators](docs/images/indicators.png) | ![Backtesting](docs/images/backtesting_models.png) |
 
 ## Quick start
 
 ```bash
 git clone https://github.com/antonismatzakos/macrosignal && cd macrosignal
 python -m venv .venv && source .venv/bin/activate
-pip install -r requirements-dev.txt && pip install -e . --no-deps
+pip install -r requirements-dev.txt && pip install -e . --no-deps   # pinned versions (requirements.txt is a lock)
 
 # real data: free key from https://fredaccount.stlouisfed.org/apikeys
 export FRED_API_KEY=...            # never commit it
@@ -47,25 +47,22 @@ app/                Streamlit dashboard (streamlit_app.py, views/, state.py, ui.
 src/macrosignal/    package: ingestion/ validation/ features/ scoring/ reporting/ models/ backtesting/
 config/             indicators.yaml (registry), settings.yaml (bands, staleness, NBER announcement dates)
 data/               runtime Parquet layers (git-ignored)
-docs/               research.md, methodology.md, architecture.md, model_card.md, images/
+docs/               research.md, methodology.md, architecture.md, model_card.md, operations.md, images/
 tests/              PyTest suite (synthetic fixtures)
 .github/workflows/  ci.yml (lint + tests), refresh.yml (daily data refresh), retrain.yml (monthly backtest + refit)
 ```
 
 See [docs/architecture.md](docs/architecture.md) for the data flow and design decisions.
 
-## Deploying to Streamlit Community Cloud
+## Deploying and operating
 
-1. Push the repository to GitHub. The app can be deployed from a private repo.
-2. On share.streamlit.io, create an app with main file `app/streamlit_app.py` and Python 3.12. Dependencies install from `requirements.txt`.
-3. In **App settings → Secrets**, add:
-   ```toml
-   FRED_API_KEY = "your-key"
-   MACROSIGNAL_VINTAGES = "1"
-   ```
-4. On first load, the app downloads data, computes point-in-time scores (about a minute) and caches them. It refreshes when the stored data is more than 12 hours old. If the provider is down, it keeps showing the last stored data and the Data health page reports the failure.
+- **Streamlit Community Cloud:** main file `app/streamlit_app.py`, Python 3.12, and the secrets `FRED_API_KEY` and `MACROSIGNAL_VINTAGES = "1"`.
+- **Docker:** `docker build -t macrosignal . && docker run -p 8501:8501 -e FRED_API_KEY=... -v macrosignal-data:/data macrosignal`.
+- **Scheduled jobs:** a weekday data refresh and a monthly model retrain run on GitHub Actions. Both fail loudly (`python -m macrosignal health --strict`) when critical data is stale or the score is unreliable, and write a summary to the run page.
 
-Before making the app **public**, complete the licence checklist below.
+[docs/operations.md](docs/operations.md) covers secrets, deployment, health checks, alerts, a runbook and the **public-release checklist**. Keep the app private until that checklist is complete.
+
+![Data health](docs/images/data_health.png)
 
 ## Data attribution and licensing
 

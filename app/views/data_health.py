@@ -13,7 +13,8 @@ def render(state: AppState) -> None:
     h = state.health
     a, b, c, d = st.columns(4)
     a.metric("Provider", log.get("provider", "unknown"))
-    b.metric("Last refresh", str(log.get("refreshed_at", "never")).replace("T", " "))
+    ra = log.get("refreshed_at")
+    b.metric("Last refresh", pd.Timestamp(ra).strftime("%d %b %Y %H:%M") if ra else "never", help=str(ra or ""))
     c.metric("Fresh series", f"{int((h['status'] == 'fresh').sum())} / {len(h)}")
     failed = [s for s in log.get("series", []) if s["status"] != "ok"]
     d.metric("Fetch / validation failures", len(failed))

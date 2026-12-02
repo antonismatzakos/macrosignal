@@ -45,7 +45,7 @@ jobs:
           python -m macrosignal refresh ${{ inputs.full && '--full' || '' }}
           python -m macrosignal features
           python -m macrosignal score
-          python -m macrosignal health
+          python -m macrosignal health --strict   # fails the run (and notifies) if critical data is stale
       - name: Save data cache
         if: always()
         uses: actions/cache/save@v4

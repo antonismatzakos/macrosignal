@@ -63,5 +63,9 @@ with st.sidebar:
         "Research and monitoring tool. Not investment advice. Scores are relative risk indicators, "
         "not probabilities. Crises cannot be predicted with certainty."
     )
+    st.caption(
+        "Data: FRED®, Federal Reserve Bank of St. Louis, and the original owners listed under "
+        "Methodology → Data sources. Some series are copyrighted and used with citation."
+    )
 
 st.navigation(pages).run()

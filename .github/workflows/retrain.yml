@@ -32,7 +32,9 @@ jobs:
         run: |
           if [ -z "$FRED_API_KEY" ]; then echo "::error::FRED_API_KEY secret is not set"; exit 1; fi
           python -m macrosignal all --full
+          python -m macrosignal health --strict
       - name: Upload versioned model artefacts (private)
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: macrosignal-models-${{ github.run_id }}

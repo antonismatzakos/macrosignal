@@ -16,7 +16,7 @@ jobs:
           cache: pip
       - name: Install
         run: |
-          pip install -r requirements.txt pytest ruff
+          pip install -r requirements-dev.txt
           pip install -e . --no-deps
       - name: Lint
         run: ruff check src tests app && ruff format --check src tests app
@@ -25,3 +25,12 @@ jobs:
       - name: Smoke test pipeline on synthetic data
         run: |
           MACROSIGNAL_DATA_DIR=/tmp/ms python -m macrosignal all --synthetic
+          # strict health must reject synthetic data (exit 1), proving the gate works
+          if MACROSIGNAL_DATA_DIR=/tmp/ms python -m macrosignal health --strict; then exit 1; fi
+      - name: Docker image builds and serves
+        run: |
+          docker build -t macrosignal:ci .
+          docker run -d --name ms -p 8501:8501 macrosignal:ci
+          for i in $(seq 1 30); do curl -fsS http://localhost:8501/_stcore/health && break; sleep 2; done
+          curl -fsS http://localhost:8501/_stcore/health
+          docker rm -f ms

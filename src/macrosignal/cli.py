@@ -10,6 +10,7 @@ python -m macrosignal health                             print data health table
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 
 import pandas as pd
@@ -94,27 +95,61 @@ def cmd_backtest() -> int:
             f"events={t.get('events_detected')}/{t.get('events_total')} accepted={m['acceptance']['passed']}"
         )
     print(f"artifacts: {path}")
+    _backtest_summary(res.metrics)
     return 0
 
 
-def cmd_health() -> int:
-    reg, st = load_registry(), load_settings()
-    h = series_health(read_observations(), reg, st)
-    with pd.option_context("display.width", 200, "display.max_columns", 12):
-        print(
-            h[
-                [
-                    "series_id",
-                    "status",
-                    "last_observation",
-                    "last_available",
-                    "age_days",
-                    "observations",
-                    "missing_values",
-                ]
-            ]
+def _backtest_summary(metrics: dict) -> None:
+    """Append the acceptance verdict to the GitHub Actions job summary, when running there."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not path:
+        return
+    proto = metrics["protocol"]
+    lines = [
+        "## MacroSignal model retrain",
+        "",
+        f"Version `{metrics['version']}`, data to {proto['last_asof']}, vintages: {proto['data_vintage_mode']}, "
+        f"synthetic: {proto['synthetic']}.",
+        "",
+        "| Horizon | Selected model | Test ROC-AUC | Brier skill | Recessions detected | Accepted |",
+        "|---|---|---|---|---|---|",
+    ]
+    for h, m in metrics["horizons"].items():
+        sel = m["choices"]["selected_model"]
+        t = m["models"][sel].get("test", {})
+        auc, bss = t.get("roc_auc"), t.get("brier_skill")
+        lines.append(
+            f"| {h}m | {sel} | {'n/a' if auc is None else f'{auc:.2f}'} | {'n/a' if bss is None else f'{bss:+.2f}'} | "
+            f"{t.get('events_detected')}/{t.get('events_total')} | {'yes' if m['acceptance']['passed'] else 'no'} |"
         )
-    return 0
+    lines.append("\nA failed acceptance test keeps the app in monitoring-only mode (no probabilities shown).\n")
+    with open(path, "a", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+
+
+def cmd_health(strict: bool = False) -> int:
+    """Print series health. With --strict, exit 1 when the data is not fit to publish (for scheduled jobs)."""
+    from macrosignal.reporting.health import health_verdict, summary_markdown
+
+    reg, st = load_registry(), load_settings()
+    obs = read_observations()
+    if obs is None or obs.empty:
+        print("No observations; run refresh first.", file=sys.stderr)
+        return 2
+    h = series_health(obs, reg, st)
+    cols = ["series_id", "status", "last_observation", "last_available", "age_days", "observations", "missing_values"]
+    with pd.option_context("display.width", 200, "display.max_columns", 12):
+        print(h[[c for c in cols if c in h.columns]])
+    verdict = health_verdict(h, reg, read_frame("scores", "scores"))
+    for e in verdict["errors"]:
+        print(f"ERROR {e}", file=sys.stderr)
+    for w in verdict["warnings"]:
+        print(f"WARNING {w}", file=sys.stderr)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as f:
+            f.write(summary_markdown(h, verdict))
+    return 1 if strict and not verdict["ok"] else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -128,7 +163,8 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--synthetic", action="store_true")
     sub.add_parser("features")
     sub.add_parser("score")
-    sub.add_parser("health")
+    hp = sub.add_parser("health")
+    hp.add_argument("--strict", action="store_true", help="exit 1 if critical data is stale/missing or unreliable")
     sub.add_parser("backtest")
     args = p.parse_args(argv)
     if args.cmd == "refresh":
@@ -138,7 +174,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "score":
         return cmd_score()
     if args.cmd == "health":
-        return cmd_health()
+        return cmd_health(args.strict)
     if args.cmd == "backtest":
         return cmd_backtest()
     rc = cmd_refresh(args.full, args.synthetic)

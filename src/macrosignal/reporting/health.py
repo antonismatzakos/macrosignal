@@ -52,3 +52,56 @@ def series_health(
             }
         )
     return pd.DataFrame(rows)
+
+
+def critical_series(registry: Registry) -> set[str]:
+    """Raw series that feed an indicator marked critical (the score is unreliable without them)."""
+    return {s for ind in registry.indicators.values() if ind.critical for s in ind.inputs}
+
+
+def health_verdict(health: pd.DataFrame, registry: Registry, scores: pd.DataFrame | None) -> dict:
+    """Pass/fail for unattended runs.
+
+    Fails when a series feeding a critical indicator is stale or missing, any series is missing, the
+    latest composite is flagged unreliable, or the data is synthetic. Other stale series only warn.
+    """
+    crit = critical_series(registry)
+    errors, warnings = [], []
+    for r in health.itertuples(index=False):
+        if r.status == "missing":
+            errors.append(f"{r.series_id}: no data")
+        elif r.status == "stale":
+            msg = f"{r.series_id}: stale ({r.age_days} days old, limit {r.max_age_days})"
+            (errors if r.series_id in crit else warnings).append(msg)
+    if "synthetic" in health.columns and health["synthetic"].fillna(False).astype(bool).any():
+        errors.append("data is synthetic")
+    latest = None
+    if scores is None or scores.empty:
+        errors.append("no scores")
+    else:
+        latest = scores.sort_values("asof").iloc[-1]
+        if not bool(latest["reliable"]):
+            errors.append(f"latest composite unreliable: {latest.get('reliability_notes') or 'see reliability rules'}")
+    return {"ok": not errors, "errors": errors, "warnings": warnings, "latest": latest}
+
+
+def summary_markdown(health: pd.DataFrame, verdict: dict) -> str:
+    """Markdown for a CI job summary."""
+    lines = ["## MacroSignal data health", ""]
+    lines.append("**Status: OK**" if verdict["ok"] else "**Status: FAILED**")
+    latest = verdict.get("latest")
+    if latest is not None:
+        lines.append(
+            f"\nLatest composite ({pd.Timestamp(latest['asof']).date()}): **{latest['composite']:.1f}** "
+            f"({latest['band']}, {'reliable' if latest['reliable'] else 'unreliable'}). Not a probability."
+        )
+    for title, items in (("Errors", verdict["errors"]), ("Warnings", verdict["warnings"])):
+        if items:
+            lines += ["", f"### {title}", *[f"- {i}" for i in items]]
+    lines += ["", "| Series | Status | Last observation | Available | Age (days) |", "|---|---|---|---|---|"]
+    for r in health.itertuples(index=False):
+        lines.append(
+            f"| {r.series_id} | {r.status} | {getattr(r, 'last_observation', '')} | "
+            f"{getattr(r, 'last_available', '')} | {getattr(r, 'age_days', '')} |"
+        )
+    return "\n".join(lines) + "\n"

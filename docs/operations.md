@@ -1,0 +1,98 @@
+# Operations guide
+
+How to deploy, run and look after MacroSignal. For the data flow see [architecture.md](architecture.md); for what the numbers mean see [methodology.md](methodology.md) and [model_card.md](model_card.md).
+
+## 1. What runs where
+
+| Job | Where | When | What it does | Fails when |
+|---|---|---|---|---|
+| CI (`ci.yml`) | GitHub Actions | every push and PR | ruff, pytest (synthetic, no network), synthetic pipeline smoke run, proves `health --strict` rejects synthetic data, builds and starts the Docker image | lint, a test, the smoke run or the container health check fails |
+| Data refresh (`refresh.yml`) | GitHub Actions | weekdays 13:30 UTC, or by hand | incremental FRED/ALFRED download, validation, features, scores, `health --strict`; writes a job summary | `FRED_API_KEY` missing, provider error, or `health --strict` fails (see §4) |
+| Model retrain (`retrain.yml`) | GitHub Actions | 3rd of each month 06:00 UTC, or by hand | full vintage download, the pre-registered walk-forward backtest and final refit, `health --strict`; uploads versioned model artefacts (90 days) and writes the acceptance verdict to the job summary | same as refresh, or the backtest cannot run |
+| Dashboard | Streamlit Community Cloud or Docker | on demand | refreshes its own data when it is older than 12 hours; re-runs the backtest only when a new month of data arrives or the stored run is missing or out of date | never blocks: if a refresh fails it keeps showing the last stored data and says so on Data health |
+
+The workflows keep their outputs as **private workflow artifacts** and never commit data, because several series are copyrighted (see §6). The dashboard does not read those artifacts; it keeps its own data directory.
+
+Scheduled GitHub workflows are paused automatically after 60 days without repository activity. GitHub emails the repository owner before that happens; re-enable them under **Actions**.
+
+## 2. Secrets and settings
+
+| Name | Where | Required | Meaning |
+|---|---|---|---|
+| `FRED_API_KEY` | GitHub Actions secret; Streamlit secrets; Docker `-e` | yes, for real data | Free key from fredaccount.stlouisfed.org. Never commit it. |
+| `MACROSIGNAL_VINTAGES` | Actions variable (default `1`); Streamlit secrets; Docker `-e` | no | `1` = ALFRED real-time vintages (recommended); `0` = latest revised data with assumed lags |
+| `MACROSIGNAL_DATA_DIR` | environment | no | Data directory (default `./data`; `/data` in Docker) |
+| `MACROSIGNAL_ALLOW_CSV` | environment | no | Development only: keyless fallback to FRED's public CSVs |
+
+Rotating the key: create a new key on FRED, update it in GitHub (Settings → Secrets and variables → Actions) and in the Streamlit or Docker deployment, then revoke the old key.
+
+## 3. Deploying
+
+### Streamlit Community Cloud
+
+1. On share.streamlit.io, create an app from this repository: branch `main`, main file `app/streamlit_app.py`, Python 3.12. It installs the pinned `requirements.txt`.
+2. Under **App settings → Secrets** add:
+   ```toml
+   FRED_API_KEY = "your-key"
+   MACROSIGNAL_VINTAGES = "1"
+   ```
+3. The first load downloads the vintages and computes the point-in-time history (a few minutes); later loads use the cache. Community Cloud storage is not permanent, so after a restart the app rebuilds its data the same way.
+4. Keep the app **private** until the licence checklist in §6 is complete.
+
+### Docker (self-hosting)
+
+```bash
+docker build -t macrosignal .
+docker run -d --name macrosignal -p 8501:8501 \
+  -e FRED_API_KEY=... -e MACROSIGNAL_VINTAGES=1 \
+  -v macrosignal-data:/data macrosignal
+```
+
+The image runs as a non-root user, keeps data on the `/data` volume and has a health check on `/_stcore/health`. Put it behind a reverse proxy with TLS for anything beyond a private network.
+
+## 4. Health checks and alerts
+
+`python -m macrosignal health --strict` exits with code 1 when the data is not fit to publish:
+
+- a series that feeds a **critical** indicator (10y–3m spread, Baa spread, NFCI, Sahm rule) is stale or missing;
+- any series has no data;
+- the latest composite is flagged unreliable;
+- the data is synthetic.
+
+Other stale series only produce warnings. Staleness limits are in `config/settings.yaml` (daily 10, weekly 21, monthly 75, quarterly 150 days since the latest observation became available).
+
+A failed scheduled run makes GitHub send its usual failure email to the person who last changed the workflow file (and anyone watching the repository's Actions). Each run's **Summary** tab shows the health table, the latest composite and, for the retrain, the acceptance verdict.
+
+## 5. Runbook
+
+| Symptom | Likely cause | What to do |
+|---|---|---|
+| Refresh fails with `FRED_API_KEY secret is not set` | secret missing or renamed | add the secret (§2) |
+| Refresh fails on one series with HTTP 400 | ALFRED limits a request to 2,000 vintage dates | set `vintages: false` for that series in `config/indicators.yaml` (as for VIXCLS) and document it |
+| Refresh fails with 429 or 5xx | FRED rate limit or outage | retries with backoff are built in; re-run the workflow later. The previous data is kept. |
+| `health --strict` fails: critical series stale | release delayed (government shutdown, holiday) or the series was discontinued | check the series page on FRED; if it is a delay, wait; if discontinued, replace the indicator and record it in `docs/research.md` |
+| Latest composite unreliable | coverage below 70%, fewer than 4 categories, or a critical input stale | Data health page shows which; same steps as above |
+| Retrain fails with `Backtest not possible` | too few known recession labels for the configuration | check `config/models.yaml`; this should not happen with the default protocol |
+| Backtesting page says results are hidden | stored model run is older than the data, from older code, or failed | run `python -m macrosignal backtest`, or wait for the next new month |
+| Dependabot PR fails CI | a dependency update broke something | do not merge; pin back or fix the code in a separate PR |
+
+## 6. Public-release checklist
+
+Before making the dashboard public or using it commercially:
+
+- [ ] Display permission confirmed for the copyrighted series: Chicago Fed (NFCI), St. Louis Fed (STLFSI4, USREC), Cboe (VIXCLS). Research item L-1.
+- [ ] Moody's permission for any commercial use of the Baa spread. Research item L-2.
+- [ ] Attribution section of the README visible in the app (Methodology page) and kept up to date.
+- [ ] `data/` still git-ignored; no raw data in images, releases or artifacts made public.
+- [ ] Disclaimer shown on every page (sidebar): research tool, not investment advice, not a probability.
+- [ ] Model card current, and the Overview shows probabilities only if the pre-registered acceptance test passed on real data.
+
+## 7. Dependencies
+
+`requirements.in` lists the direct dependencies with version ranges. `requirements.txt` is the pinned lock used by CI, Docker and Streamlit Cloud, so all three run the same versions. Regenerate it with:
+
+```bash
+uv pip compile requirements.in --python-version 3.12 --python-platform linux --no-annotate -o requirements.txt
+```
+
+Dependabot proposes weekly updates to the lock (grouped minor and patch updates) and monthly updates to GitHub Actions and the Docker base image. Merge them only when CI is green.
