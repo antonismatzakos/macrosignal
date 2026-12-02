@@ -84,17 +84,17 @@ The public deployment uses no copyrighted series (`PLAN.md` Phase 5, pre-registe
 
 **How to read this.** The open test figures look better, but that is not evidence that the open data is better. Without the Baa spread and NFCI, the multivariate logistic model did worse on the 1985–1999 selection period, so the protocol selected the simpler yield-curve baseline instead. That baseline happened to do better after 2000, partly because the curve inverted in 2019 for reasons unrelated to COVID-19 (see above). Both modes still fail acceptance (Brier skill below 0), so the app stays monitoring-only either way.
 
-**Composite score (descriptive, revised data via the CSV fallback, 2026-12-02, same download for both modes).** The open and restricted composites correlate at 0.90 over 1960–2026 (mean absolute difference 6 points). At the a-priori threshold of 40:
+**Composite score (descriptive, revised data via the CSV fallback, 2026-12-02, same download for both modes).** The open and restricted composites correlate at 0.90 over 1960–2026 (mean absolute difference 6 points). Figures use the HQM par yield (see the deviation note in `PLAN.md`); with the spot rate that was first registered, the open composite missed 1990 as well (1989 peak 39.0), with the other figures nearly unchanged. At the a-priori threshold of 40:
 
 | | Restricted | Open |
 |---|---|---|
-| Recessions since 1970 preceded by a crossing within 24 months | 7 of 8 (missed 2020) | 6 of 8 (missed 1990 and 2020; the 1989 peak was 39.0) |
+| Recessions since 1970 preceded by a crossing within 24 months | 7 of 8 (missed 2020) | 7 of 8 (missed 2020) |
 | Expansion months ≥ 40 with no recession within 24 months | 40 | 45 |
-| Onset-within-12-months rate, Elevated band | 57% | 40% |
+| Onset-within-12-months rate, Elevated band | 57% | 41% |
 | Onset-within-12-months rate, High band (few months) | 14% (7 months) | 75% (16 months) |
 | Latest composite (ALFRED vintages, 2026-12-02) | 15 (Low) | 21 (Moderate) |
 
-**Systemic stress score.** The open and restricted versions correlate at only 0.60, so they are different measures, not one measure with noise. The open version reaches the same peak in 2008 (96 vs 98) and rises higher in rate-driven episodes (1987, 1998, 2022, 2023), but lower in equity-led ones (2011: 51 vs 67; March 2020: 61 vs 83). It is marked reliable from 2002, against 1995 for the restricted version.
+**Systemic stress score.** The open and restricted versions correlate at only 0.59, so they are different measures, not one measure with noise. The open version reaches about the same peak in 2008 (96 vs 98) and rises higher in rate-driven episodes (1987, 1998, 2022, 2023), but lower in equity-led ones (2011: 52 vs 67; March 2020: 63 vs 83). It is marked reliable from 2002, against 1995 for the restricted version.
 
 ## Limitations
 

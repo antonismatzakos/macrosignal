@@ -120,7 +120,7 @@ Goal: the public deployment uses only public-domain series. The series whose FRE
 
 - Restricted mode reproduced the Phase 3 vintage results exactly (6m AUC 0.79 / BSS −0.79; 12m AUC 0.83 / BSS −0.46).
 - Open mode, ALFRED vintages: the yield-curve logit was selected at both horizons (the multivariate logistic did worse on 1985–1999 without the Baa spread and NFCI). Test: 6m AUC 0.82 / BSS −0.62, 12m AUC 0.87 / BSS −0.12, 3 of 3 onsets. **Acceptance still fails**, so the app stays monitoring-only. The better test figures come from a different model being selected, not from better data.
-- Composite (revised data, same download): correlation 0.90 with the restricted composite. At 40, 6 of 8 recessions flagged instead of 7 (1990 now missed, peak 39.0), 45 false-alarm months instead of 40. Systemic stress: correlation 0.60; lower in equity-led stress (2011, 2020), higher in rate shocks (2022, 2023).
+- Composite (revised data, same download, HQM par yield): correlation 0.90 with the restricted composite. At 40, 7 of 8 recessions flagged as in restricted mode (2020 missed), 45 false-alarm months instead of 40. With the registered spot rate it was 6 of 8 (1990 missed, peak 39.0). Systemic stress: correlation 0.59; lower in equity-led stress (2011, 2020), higher in rate shocks (2022, 2023). Models are unaffected by the spot/par change (the spread is not a model feature); the open vintage rerun after the change gave identical model figures.
 
 ## Open blockers
 
