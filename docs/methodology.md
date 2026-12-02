@@ -12,7 +12,7 @@ In the current release (v0.5) the platform is in **monitoring-only mode**. It pu
 
 ## Indicators
 
-By default (**open-data mode**) there are 11 indicators in 5 active categories, all built from public-domain series. The evidence, sources, licences, lags and known false positives for each one are in the research review (`docs/research.md`; substitutes in §3.7).
+By default (**open-data mode**) there are 11 indicators in 5 active categories, all built from public-domain series. The evidence, sources, licences, lags and known false positives for each one are in the research review (`docs/research.md`; substitutes in §3.6b).
 
 | Category | Indicators (open-data mode, default) | Restricted mode (`MACROSIGNAL_RESTRICTED_SOURCES=1`, local only) |
 |---|---|---|

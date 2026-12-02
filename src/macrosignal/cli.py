@@ -195,7 +195,6 @@ def cmd_health(strict: bool = False) -> int:
             "Run the pipeline again in this mode.",
             file=sys.stderr,
         )
-        return 1
     h = series_health(obs, reg, st)
     cols = ["series_id", "status", "last_observation", "last_available", "age_days", "observations", "missing_values"]
     with pd.option_context("display.width", 200, "display.max_columns", 12):
@@ -209,7 +208,7 @@ def cmd_health(strict: bool = False) -> int:
     if summary:
         with open(summary, "a", encoding="utf-8") as f:
             f.write(summary_markdown(h, verdict))
-    return 1 if strict and not verdict["ok"] else 0
+    return 1 if strict and (other or not verdict["ok"]) else 0
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -114,10 +114,11 @@ def test_realised_vol_indicator_is_point_in_time(registry, settings):
     asof = pd.Timestamp("2015-06-15")
     f = build_features(obs, registry, settings, pd.DatetimeIndex([asof]))
     row = f.set_index("indicator_id").loc["TSY_VOL"]
-    # June has only ~10 changes known by the 15th (needs 10), so the latest full value is May or June
-    assert row["observation_month"] <= pd.Timestamp("2015-06-01")
+    # June is incomplete on the 15th, so the latest value is May's, from data known by then
+    assert row["observation_month"] == pd.Timestamp("2015-05-01")
     known = obs[obs["available_date"] <= asof].set_index("observation_date")["value"]
-    expected = realised_vol_monthly(known).dropna().iloc[-1]
+    vol = realised_vol_monthly(known)
+    expected = vol[vol.index < pd.Timestamp("2015-06-01")].dropna().iloc[-1]
     assert row["level"] == pytest.approx(expected)
 
 
@@ -177,3 +178,13 @@ def test_stored_modes_and_health_refuses_other_mode(monkeypatch, capsys):
     monkeypatch.delenv("MACROSIGNAL_RESTRICTED_SOURCES")
     assert cli.cmd_health(strict=True) == 1
     assert "another data mode" in capsys.readouterr().err
+    cli.cmd_health(strict=False)  # non-strict: reports the mismatch but still prints the table
+    assert "another data mode" in capsys.readouterr().err
+
+
+def test_realised_vol_skips_incomplete_current_month(registry, settings):
+    obs = SyntheticProvider(end=pd.Timestamp("2015-12-31")).fetch("DGS10", registry.raw_series["DGS10"])
+    mid = build_features(obs, registry, settings, pd.DatetimeIndex([pd.Timestamp("2015-06-25")]))
+    end = build_features(obs, registry, settings, pd.DatetimeIndex([pd.Timestamp("2015-06-30")]))
+    assert mid.set_index("indicator_id").loc["TSY_VOL", "observation_month"] == pd.Timestamp("2015-05-01")
+    assert end.set_index("indicator_id").loc["TSY_VOL", "observation_month"] == pd.Timestamp("2015-06-01")

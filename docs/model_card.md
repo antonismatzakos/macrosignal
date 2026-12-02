@@ -94,7 +94,7 @@ The public deployment uses no copyrighted series (`PLAN.md` Phase 5, pre-registe
 | Onset-within-12-months rate, High band (few months) | 14% (7 months) | 75% (16 months) |
 | Latest composite (ALFRED vintages, 2026-12-02) | 15 (Low) | 21 (Moderate) |
 
-**Systemic stress score.** The open and restricted versions correlate at only 0.59, so they are different measures, not one measure with noise. The open version reaches about the same peak in 2008 (96 vs 98) and rises higher in rate-driven episodes (1987, 1998, 2022, 2023), but lower in equity-led ones (2011: 52 vs 67; March 2020: 63 vs 83). It is marked reliable from 2002, against 1995 for the restricted version.
+**Systemic stress score.** The open and restricted versions correlate at only 0.59, so they are different measures, not one measure with noise. Where both are marked reliable (from 2002 for the open version, 1995 for the restricted one), the open version reaches about the same peak in 2008 (96 vs 98), rises higher in rate-driven episodes (2022: 65 vs 43; 2023: 42 vs 25), and lower in equity-led ones (2011: 52 vs 67; March 2020: 63 vs 83). Values before 2002 rest on one or two of its three inputs and are not compared here.
 
 ## Limitations
 

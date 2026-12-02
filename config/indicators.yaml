@@ -27,7 +27,8 @@ raw_series:
   PERMIT:    {provider: fred, frequency: M, unit: "Thousands of units, SAAR", source: "U.S. Census Bureau / HUD", licence: "Public Domain: Citation Requested", lag_days: 18, lag_reference: period_end}
   VIXCLS:    {provider: fred, frequency: D, unit: "Index", source: "Cboe via FRED", licence: "Copyrighted: Citation Required (Cboe)", lag_days: 1, lag_reference: period_end, vintages: false, restricted: true}  # unrevised market data; ALFRED caps a request at 2000 vintage dates
   USREC:     {provider: fred, frequency: M, unit: "Binary", source: "NBER Business Cycle Dating Committee chronology via FRED (St. Louis Fed)", licence: "Copyrighted: Citation Required (citation given in app and README)", lag_days: 0, lag_reference: period_end, label: true}
-  # Public-domain substitutes (PLAN.md Phase 5). HQM: the October value appeared on ALFRED between Oct 20 and Nov 5.
+  # Public-domain substitutes (PLAN.md Phase 5). HQM release lag checked on ALFRED vintages (2026-12-02): June-October
+  # 2026 values first appeared 3-8 days after month end; 21 days is a conservative rule for pre-vintage history.
   # HQMCB10YRP is the par yield; GS10 is a par yield too, so the spread holds no spot-vs-par curve-slope term.
   HQMCB10YRP: {provider: fred, frequency: M, unit: "Percent", source: "U.S. Department of the Treasury, HQM Corporate Bond Yield Curve (par yield, matching GS10)", licence: "Public Domain: Citation Requested", lag_days: 21, lag_reference: period_end}
   CPF3M:     {provider: fred, frequency: M, unit: "Percent", source: "Board of Governors, Commercial Paper release", licence: "Public Domain: Citation Requested", lag_days: 1, lag_reference: period_end}

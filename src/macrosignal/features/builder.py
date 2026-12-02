@@ -32,6 +32,9 @@ def indicator_snapshot(
     if ind.construction == "realised_vol":
         # needs the daily observations, so it is computed before monthly aggregation
         series = T.realised_vol_monthly(store.series(ind.inputs[0], asof))
+        if asof < asof + pd.offsets.MonthEnd(0):
+            # the current month is incomplete: a volatility from fewer days is not comparable with full months
+            series = series[series.index < asof.to_period("M").to_timestamp()]
     else:
         inputs = [T.to_monthly(store.series(s, asof)) for s in ind.inputs]
         series = T.construct(ind.construction, inputs)
