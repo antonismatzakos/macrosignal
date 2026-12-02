@@ -31,6 +31,35 @@ def to_monthly(s: pd.Series) -> pd.Series:
     return pd.Series(mean, index=idx)
 
 
+REALISED_VOL_MIN_DAYS = 10  # trading days with a valid daily change needed for a monthly value
+REALISED_VOL_MAX_GAP_DAYS = 5  # longest calendar gap still counted as one daily change (long weekends + holiday)
+
+
+def realised_vol_monthly(s: pd.Series, min_days: int = REALISED_VOL_MIN_DAYS) -> pd.Series:
+    """Standard deviation of daily changes within each calendar month, in basis points (input in percent).
+
+    Changes are taken between consecutive valid observations (holidays are skipped, not filled); changes across a
+    gap of more than REALISED_VOL_MAX_GAP_DAYS calendar days (missing data) are dropped. A month
+    with fewer than `min_days` changes is NaN, so a partial current month is not reported until it has
+    enough days. Months are indexed by month start on a complete index, like `to_monthly`.
+    """
+    s = s.dropna().sort_index()
+    if len(s) < 2:
+        return pd.Series(dtype=float, index=pd.DatetimeIndex([]))
+    gap_days = s.index.to_series().diff().dt.days.iloc[1:]
+    d = 100.0 * s.diff().iloc[1:]
+    d = d[(gap_days <= REALISED_VOL_MAX_GAP_DAYS).to_numpy()]  # a change across a data hole is not a daily move
+    if d.empty:
+        return pd.Series(dtype=float, index=pd.DatetimeIndex([]))
+    key = d.index.to_period("M")
+    g = d.groupby(key)
+    vol = g.std(ddof=1).where(g.count() >= min_days)
+    full = pd.period_range(key.min(), key.max(), freq="M")
+    vol = vol.reindex(full)
+    vol.index = pd.DatetimeIndex(full.to_timestamp(how="start").to_numpy())
+    return vol.astype(float)
+
+
 def construct(kind: str, inputs: list[pd.Series]) -> pd.Series:
     """Build an indicator's monthly series from its (monthly) inputs."""
     if kind == "identity":

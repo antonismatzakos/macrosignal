@@ -9,7 +9,7 @@ How to deploy, run and look after MacroSignal. For the data flow see [architectu
 | CI (`ci.yml`) | GitHub Actions | pushes to `main` and every PR | ruff, pytest (synthetic, no network), synthetic pipeline smoke run, checks `health --strict` rejects synthetic data, builds and starts the Docker image and loads the app modules inside it | lint, a test, the smoke run or the container health check fails |
 | Data refresh (`refresh.yml`) | GitHub Actions | weekdays 13:30 UTC, or by hand | full FRED/ALFRED download from scratch (no state is kept between runs, and the manual run no longer takes a `full` input), validation, features, scores, `health --strict`; writes a job summary | `FRED_API_KEY` missing, every series fails, or `health --strict` fails, including when any series the pipeline uses (active indicator inputs or the NBER label) failed to download or validate (see §4) |
 | Model retrain (`retrain.yml`) | GitHub Actions | 3rd of each month 06:00 UTC, or by hand | full vintage download, the pre-registered walk-forward backtest and final refit, `health --strict`; writes the acceptance verdict to the job summary (the model artefacts are discarded with the runner) | same as refresh, or the backtest cannot run |
-| Dashboard | Streamlit Community Cloud or Docker | on demand | refreshes its own data when it is older than 12 hours (in vintage mode a full vintage download of a minute or two, inside the first page load after that); re-runs the backtest only when a new month of data arrives or the stored run is missing or out of date | never blocks: if a refresh fails it keeps showing the last stored data and says so on Data health |
+| Dashboard | Streamlit Community Cloud or Docker | on demand | refreshes its own data when it is older than 12 hours (in vintage mode a full vintage download of a minute or two, inside the first page load after that); re-runs the backtest only when a new month of data arrives or the stored run is missing or out of date | never blocks: if a refresh fails it keeps showing the last stored data and says so on Data health. Stored data built in the other data mode (restricted vs open) is never shown: it is rebuilt, and demo data is shown until a rebuild succeeds |
 
 Several series are copyrighted (see §6), so the workflows keep nothing built from them: no commits, no workflow artifacts and no Actions cache. Artifacts can be downloaded by anyone who can read the repository, and pull requests from forks can restore caches saved on `main`, so either would publish the data once the repository is public. The job summaries and logs carry only health metadata (dates, row counts), the composite score and the backtest metrics. The dashboard keeps its own data directory and never depended on the workflow outputs.
 
@@ -23,6 +23,7 @@ In a **public** repository, GitHub pauses scheduled workflows after 60 days with
 | `MACROSIGNAL_VINTAGES` | Actions variable for the refresh (default `1`); the retrain always uses `1`, as the protocol requires; Streamlit secrets; Docker (image default `1`) | no | `1` = ALFRED real-time vintages (recommended); `0` = latest revised data with assumed lags |
 | `MACROSIGNAL_DATA_DIR` | environment | no | Data directory (default `<repository>/data`, whatever the working directory; `/data` in Docker) |
 | `MACROSIGNAL_ALLOW_CSV` | environment | no | Development only: keyless fallback to FRED's public CSVs |
+| `MACROSIGNAL_RESTRICTED_SOURCES` | environment, local only | no | Unset or anything but `1` (default): **open-data mode**, public-domain series only. `1` adds the copyrighted series (Moody's Baa, NFCI, STLFSI4, VIX) and the Phase 3 feature set, for private research. **Never set it on a public deployment** until the owners have given permission. The retrain workflow has a manual `restricted_sources` input for comparison runs. Raw data and artefacts stay on the runner, but the run log and summary show scores, model metrics and series health derived from the copyrighted series, so delete those runs before the repository becomes public. |
 
 Rotating the key: create a new key on FRED, update it in GitHub (Settings → Secrets and variables → Actions) and in the Streamlit or Docker deployment, then revoke the old key.
 
@@ -80,11 +81,12 @@ A failed scheduled run makes GitHub email **only the user who last changed that 
 
 Before making the dashboard public or using it commercially:
 
-- [ ] Display permission confirmed for the copyrighted series: Chicago Fed (NFCI), St. Louis Fed (STLFSI4, USREC), Cboe (VIXCLS). Research item L-1.
-- [ ] Moody's permission for any commercial use of the Baa spread. Research item L-2.
+- [x] The public deployment runs in open-data mode (`MACROSIGNAL_RESTRICTED_SOURCES` unset), so it uses only public-domain series plus USREC with its NBER citation. Research items L-1/L-2 (2026-12-02).
+- [ ] Only if the restricted series should ever be shown publicly: written permission from the Chicago Fed (NFCI), St. Louis Fed (STLFSI4), Cboe (VIX) and Moody's (Baa).
 - [ ] Attribution section of the README visible in the app (Methodology page) and kept up to date.
 - [ ] `data/` still git-ignored; no raw data in images or releases.
 - [x] Workflows upload no artifacts and save no Actions cache built from the data (only the pip package cache remains).
+- [ ] Before switching the repository to public, delete any Model retrain run started with `restricted_sources: true` , and the Data refresh and Model retrain runs from before the open-data change (PR #10). Their logs and summaries show scores and metrics derived from the copyrighted series. One restricted comparison run exists so far: run 46975633156 (2026-12-02).
 - [ ] Before switching the repository to public, delete the artifacts and caches that earlier runs left behind (Actions → each run's Artifacts; Actions → Caches → `macrosignal-data-*`), because they become readable too.
 - [ ] Disclaimer shown on every page (sidebar): research tool, not investment advice, not a probability.
 - [ ] Model card current, and the Overview shows probabilities only if the pre-registered acceptance test passed on real data.

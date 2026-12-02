@@ -23,7 +23,29 @@ from macrosignal.ingestion.pipeline import make_provider, refresh
 from macrosignal.ingestion.providers import SyntheticProvider
 from macrosignal.reporting.health import series_health
 from macrosignal.scoring.composite import score_panel
-from macrosignal.storage import read_frame, read_meta, read_observations, scrub_meta, write_frame, write_meta
+from macrosignal.storage import (
+    frame_mode,
+    log_mode,
+    read_frame,
+    read_meta,
+    read_observations,
+    scrub_meta,
+    stored_modes,
+    write_frame,
+    write_meta,
+)
+
+
+def _mode_mismatch(stored_mode: str | None, what: str, registry, fix: str = "refresh and features") -> bool:
+    """True (and an error message) when stored data was built in the other data mode. None = nothing to check."""
+    if stored_mode is None or stored_mode == registry.mode:
+        return False
+    print(
+        f"{what} were built in {stored_mode} mode but MACROSIGNAL_RESTRICTED_SOURCES selects {registry.mode} mode; "
+        f"run {fix} again in this mode.",
+        file=sys.stderr,
+    )
+    return True
 
 
 def cmd_refresh(full: bool, synthetic: bool) -> int:
@@ -49,6 +71,8 @@ def cmd_features() -> int:
     if obs.empty:
         print("No processed observations; run refresh first.", file=sys.stderr)
         return 2
+    if _mode_mismatch(log_mode(read_meta("refresh_log")), "Processed observations", reg, "refresh"):
+        return 2
     feats = build_features(obs, reg, st)
     write_frame(feats, "features", "features")
     print(f"features: {len(feats)} rows, {feats['asof'].nunique()} as-of dates")
@@ -60,6 +84,8 @@ def cmd_score() -> int:
     feats = read_frame("features", "features")
     if feats is None:
         print("No features; run features first.", file=sys.stderr)
+        return 2
+    if _mode_mismatch(frame_mode(feats), "Features", reg):
         return 2
     scores, contribs = score_panel(feats, reg, st)
     write_frame(scores, "scores", "scores")
@@ -82,6 +108,13 @@ def cmd_backtest() -> int:
     feats = read_frame("features", "features")
     if feats is None:
         print("No features; run features first.", file=sys.stderr)
+        return 2
+    reg = load_registry()
+    if (
+        _mode_mismatch(log_mode(read_meta("refresh_log")), "Processed observations", reg, "refresh")
+        or _mode_mismatch(frame_mode(feats), "Features", reg)
+        or _mode_mismatch(frame_mode(read_frame("scores", "scores")), "Scores", reg, "score")
+    ):
         return 2
     try:
         res = run_backtest(
@@ -112,8 +145,8 @@ def _backtest_summary(metrics: dict) -> None:
     lines = [
         "## MacroSignal model retrain",
         "",
-        f"Version `{metrics['version']}`, data to {proto['last_asof']}, vintages: {proto['data_vintage_mode']}, "
-        f"synthetic: {proto['synthetic']}.",
+        f"Version `{metrics['version']}`, data mode: {proto.get('data_mode', 'n/a')}, data to {proto['last_asof']}, "
+        f"vintages: {proto['data_vintage_mode']}, synthetic: {proto['synthetic']}.",
         "",
         "| Horizon | Selected model | Test ROC-AUC | Brier skill | Recessions detected | Accepted |",
         "|---|---|---|---|---|---|",
@@ -127,6 +160,19 @@ def _backtest_summary(metrics: dict) -> None:
             f"{t.get('events_detected')}/{t.get('events_total')} | {'yes' if m['acceptance']['passed'] else 'no'} |"
         )
     lines.append("\nA failed acceptance test keeps the app in monitoring-only mode (no probabilities shown).\n")
+    bands = metrics.get("band_validation") or []
+    if bands:
+        lines += [
+            "Composite score bands (expansion months, confirmed labels only; descriptive):",
+            "",
+            "| Band | Months | " + " | ".join(f"Onset within {h}m" for h in metrics["horizons"]) + " |",
+            "|---|---|" + "---|" * len(metrics["horizons"]),
+        ]
+        for b in bands:
+            rates = [b.get(f"onset_rate_{h}m") for h in metrics["horizons"]]
+            cells = " | ".join("n/a" if r is None else f"{r:.0%}" for r in rates)
+            lines.append(f"| {b['band']} | {b['months']} | {cells} |")
+        lines.append("")
     with open(path, "a", encoding="utf-8") as f:
         f.write("\n".join(lines))
 
@@ -140,6 +186,19 @@ def cmd_health(strict: bool = False) -> int:
     if obs is None or obs.empty:
         print("No observations; run refresh first.", file=sys.stderr)
         return 2
+    other = {
+        k: v
+        for k, v in stored_modes(
+            read_meta("refresh_log"), read_frame("features", "features"), read_frame("scores", "scores")
+        ).items()
+        if v != reg.mode
+    }
+    if other:
+        print(
+            f"ERROR stored {', '.join(other)} built in another data mode ({other}); current mode is {reg.mode}. "
+            "Run the pipeline again in this mode.",
+            file=sys.stderr,
+        )
     h = series_health(obs, reg, st)
     cols = ["series_id", "status", "last_observation", "last_available", "age_days", "observations", "missing_values"]
     with pd.option_context("display.width", 200, "display.max_columns", 12):
@@ -153,7 +212,7 @@ def cmd_health(strict: bool = False) -> int:
     if summary:
         with open(summary, "a", encoding="utf-8") as f:
             f.write(summary_markdown(h, verdict))
-    return 1 if strict and not verdict["ok"] else 0
+    return 1 if strict and (other or not verdict["ok"]) else 0
 
 
 def main(argv: list[str] | None = None) -> int:

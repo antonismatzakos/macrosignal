@@ -93,7 +93,7 @@ def score_asof(feats: pd.DataFrame, registry: Registry, settings: Settings) -> t
     for _, r in bad_crit.iterrows():
         reasons.append(f"critical indicator {r['indicator_id']} is {r['status']}")
 
-    sys_ids = registry.systemic_stress.indicators
+    sys_ids = registry.systemic_ids
     sys_rows = c[c["indicator_id"].isin(sys_ids) & usable]
     systemic = float(sys_rows["risk"].mean()) if len(sys_rows) else np.nan
     systemic_reliable = len(sys_rows) >= max(1, int(np.ceil(0.75 * len(sys_ids))))
@@ -108,6 +108,7 @@ def score_asof(feats: pd.DataFrame, registry: Registry, settings: Settings) -> t
         "categories_used": len(cat_scores),
         "systemic_stress": systemic,
         "systemic_reliable": systemic_reliable,
+        "data_mode": registry.mode,  # open | restricted; the app never shows scores built in the other mode
         **{f"cat_{cid}": cat_scores.get(cid, np.nan) for cid in cats},
     }
     return summary, c

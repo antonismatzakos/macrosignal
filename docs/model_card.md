@@ -1,4 +1,4 @@
-# Model card: recession-onset models (v0.4)
+# Model card: recession-onset models (v0.5)
 
 ## Status
 
@@ -20,8 +20,8 @@ FRED/ALFRED, taken point-in-time from the feature panel. Values are as published
 |---|---|
 | 10y–3m spread; months inverted in the last 24 | GS10, TB3MS |
 | Real fed funds rate | FEDFUNDS, CPILFESL |
-| Baa spread, and its 6-month change | BAA, GS10 |
-| NFCI | NFCI |
+| Baa spread, and its 6-month change (restricted mode only) | BAA, GS10 |
+| NFCI (restricted mode only) | NFCI |
 | Real-time Sahm rule | SAHMREALTIME |
 | Claims YoY %, payrolls 3m annualised %, industrial production YoY %, permits YoY % | ICSA, PAYEMS, INDPRO, PERMIT |
 
@@ -70,6 +70,31 @@ The composite risk score, used as a ranking signal for the same target, has a te
 - COVID-19 (an exogenous shock) is missed by the multivariate models. The yield-curve logit "detects" it only because the curve inverted in 2019 for unrelated reasons.
 
 **Acceptance (pre-registered):** Brier skill > 0 and at least 2 of 3 onsets detected. **Failed at both horizons.**
+
+## Open-data mode (default since 2026-12-02)
+
+The public deployment uses no copyrighted series (`PLAN.md` Phase 5, pre-registered before any substitute was computed). The models use the Phase 3 features **minus** the Baa spread (level and 6-month change) and NFCI. No substitute enters the models: the public-domain credit spread starts in 1984 and the funding spread in 1997, and the protocol keeps only features with history back to about 1971. Everything else in the protocol is unchanged. Both modes were rerun on 2026-12-02 with ALFRED vintages on GitHub Actions; the restricted run reproduced the Phase 3 figures exactly.
+
+| Horizon | Mode | Selected on 1985–1999 | Test ROC-AUC | Brier skill | Onsets detected | Accepted |
+|---|---|---|---|---|---|---|
+| 6m | restricted (Phase 3) | logistic, C=0.1 | 0.79 | −0.79 | 2 of 3 | no |
+| 6m | **open** | yield-curve logit | 0.82 | −0.62 | 3 of 3 | no |
+| 12m | restricted (Phase 3) | logistic, C=0.1 | 0.83 | −0.46 | 2 of 3 | no |
+| 12m | **open** | yield-curve logit | 0.87 | −0.12 | 3 of 3 | no |
+
+**How to read this.** The open test figures look better, but that is not evidence that the open data is better. Without the Baa spread and NFCI, the multivariate logistic model did worse on the 1985–1999 selection period, so the protocol selected the simpler yield-curve baseline instead. That baseline happened to do better after 2000, partly because the curve inverted in 2019 for reasons unrelated to COVID-19 (see above). Both modes still fail acceptance (Brier skill below 0), so the app stays monitoring-only either way.
+
+**Composite score (descriptive, revised data via the CSV fallback, 2026-12-02, same download for both modes).** The open and restricted composites correlate at 0.90 over 1960–2026 (mean absolute difference 6 points). Figures use the HQM par yield (see the deviation note in `PLAN.md`); with the spot rate that was first registered, the open composite missed 1990 as well (1989 peak 39.0), with the other figures nearly unchanged. At the a-priori threshold of 40:
+
+| | Restricted | Open |
+|---|---|---|
+| Recessions since 1970 preceded by a crossing within 24 months | 7 of 8 (missed 2020) | 7 of 8 (missed 2020) |
+| Expansion months ≥ 40 with no recession within 24 months | 40 | 45 |
+| Onset-within-12-months rate, Elevated band | 57% | 41% |
+| Onset-within-12-months rate, High band (few months) | 14% (7 months) | 75% (16 months) |
+| Latest composite (ALFRED vintages, 2026-12-02) | 15 (Low) | 21 (Moderate) |
+
+**Systemic stress score.** The open and restricted versions correlate at only 0.59, so they are different measures, not one measure with noise. Where both are marked reliable (from 2002 for the open version, 1995 for the restricted one), the open version reaches about the same peak in 2008 (96 vs 98), rises higher in rate-driven episodes (2022: 65 vs 43; 2023: 42 vs 25), and lower in equity-led ones (2011: 52 vs 67; March 2020: 63 vs 83). Values before 2002 rest on one or two of its three inputs and are not compared here.
 
 ## Limitations
 

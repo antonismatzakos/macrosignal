@@ -24,11 +24,13 @@ from macrosignal.paths import data_dir  # noqa: E402
 from macrosignal.reporting.health import series_health  # noqa: E402
 from macrosignal.scoring.composite import score_panel  # noqa: E402
 from macrosignal.storage import (  # noqa: E402
+    frame_mode,
     load_model_artifacts,
     read_frame,
     read_meta,
     read_observations,
     save_model_artifacts,
+    stored_modes,
     write_frame,
     write_meta,
 )
@@ -72,9 +74,10 @@ def models_verdict(models: tuple[dict, pd.DataFrame, pd.DataFrame] | None) -> st
 
 def _secrets_to_env() -> None:
     try:
-        for k in ("FRED_API_KEY", "MACROSIGNAL_ALLOW_CSV", "MACROSIGNAL_VINTAGES"):
+        for k in ("FRED_API_KEY", "MACROSIGNAL_ALLOW_CSV", "MACROSIGNAL_VINTAGES", "MACROSIGNAL_RESTRICTED_SOURCES"):
             if k in st.secrets and not os.environ.get(k):
-                os.environ[k] = str(st.secrets[k])
+                v = st.secrets[k]
+                os.environ[k] = ("1" if v else "0") if isinstance(v, bool) else str(v)  # TOML true -> "1"
     except Exception:  # no secrets file is normal locally
         pass
 
@@ -139,6 +142,8 @@ def _check_models(scores: pd.DataFrame | None):
         proto = models[0]["protocol"]
         if proto.get("revision") != PROTOCOL_REVISION:
             return None, "Stored model results were made by an older version of the evaluation code and are hidden."
+        if proto.get("data_mode", "restricted") != load_model_settings().data_mode:
+            return None, "Stored model results were made in the other data mode (restricted vs open) and are hidden."
         last_model = pd.Timestamp(proto["last_asof"]).to_period("M")
     except Exception as exc:  # noqa: BLE001 - a corrupt artefact must never take down monitoring
         return None, f"Stored model results could not be read ({type(exc).__name__}) and are hidden."
@@ -188,15 +193,28 @@ def load_state() -> AppState:
     registry, settings = load_registry(), load_settings()
     note = ""
     log = read_meta("refresh_log")
-    have_real = read_frame("scores", "scores") is not None and log is not None and not log.get("is_synthetic", True)
-
+    mismatch = ""
+    stored = read_frame("scores", "scores")
+    have_real = stored is not None and log is not None and not log.get("is_synthetic", True)
     provider = make_provider(settings)
+    other = {
+        k: v for k, v in stored_modes(log, read_frame("features", "features"), stored).items() if v != registry.mode
+    }
+    if have_real and other:
+        # anything built in the other mode (e.g. with restricted sources) must be rebuilt, never shown
+        have_real = False
+        mismatch = f"Stored {', '.join(other)} were built in another data mode and are hidden in {registry.mode} mode."
+
     if provider is not None and (not have_real or _is_old(log)):
         try:
             _pipeline(registry, settings, provider)
             have_real = True
+            if mismatch:
+                note = f"{mismatch} It was rebuilt in {registry.mode} mode."
         except Exception as exc:  # provider outage: fall back to whatever exists
-            note = f"Refresh failed ({type(exc).__name__}); showing previously stored data if any."
+            note = f"Refresh failed ({type(exc).__name__}); " + (
+                f"{mismatch} Showing demo data instead." if mismatch else "showing previously stored data if any."
+            )
 
     synthetic = not have_real
     if synthetic:
@@ -207,9 +225,10 @@ def load_state() -> AppState:
         demo_failed = bool(
             (read_meta("backtest_status") or {}).get("error")
         )  # don't retry a failing demo on every load
-        if demo_scores is None or (_check_models(demo_scores)[0] is None and not demo_failed):
+        demo_mode_ok = demo_scores is not None and frame_mode(demo_scores) == registry.mode
+        if demo_scores is None or not demo_mode_ok or (_check_models(demo_scores)[0] is None and not demo_failed):
             _pipeline(registry, settings, SyntheticProvider())
-        note = note or "No real data source configured (FRED_API_KEY not set)."
+        note = note or " ".join(x for x in (mismatch, "No real data source configured (FRED_API_KEY not set).") if x)
 
     obs = read_observations()
     scores = read_frame("scores", "scores")

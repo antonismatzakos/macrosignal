@@ -9,6 +9,11 @@ on:
   schedule:
     - cron: "0 6 3 * *"   # monthly, 3rd day 06:00 UTC (after the employment report window)
   workflow_dispatch:
+    inputs:
+      restricted_sources:
+        description: "Use the copyrighted series (comparison only; derived scores and metrics appear in this run's log and summary, so delete the run before the repository goes public)"
+        type: boolean
+        default: false
 
 concurrency:
   group: model-retrain
@@ -30,6 +35,8 @@ jobs:
         env:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
           MACROSIGNAL_VINTAGES: "1"   # the pre-registered protocol requires real-time vintages
+          # open-data mode unless a manual run asks for the restricted comparison (PLAN.md Phase 5)
+          MACROSIGNAL_RESTRICTED_SOURCES: ${{ github.event.inputs.restricted_sources == 'true' && '1' || '0' }}
         run: |
           if [ -z "$FRED_API_KEY" ]; then echo "::error::FRED_API_KEY secret is not set"; exit 1; fi
           python -m macrosignal all --full

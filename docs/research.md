@@ -270,6 +270,18 @@ Realised volatility and drawdowns need an equity index (3.6).
 accepts a user-supplied, locally licensed CSV (`MACROSIGNAL_EQUITY_CSV`), never committed or
 redistributed. Realised volatility is postponed with it.
 
+### 3.6b Public-domain substitutes for the copyrighted series (V1, 2026-12-02)
+
+Checked on each FRED series page on 2026-12-02: every series below carries the badge "Public Domain: Citation Requested". First and last observations from `fredgraph.csv` the same day.
+
+| Substitute | Series | Coverage | Replaces | What it captures, and what it misses |
+|---|---|---|---|---|
+| `CORP_SPREAD` | `HQMCB10YRP` (U.S. Treasury, HQM Corporate Bond Yield Curve, 10-year par yield) minus `GS10` | 1984-01 → 2026-10, monthly | Moody's Baa – 10y | Yield premium on high-quality (A to AAA) corporate bonds, so the default-risk premium is smaller and less cyclical than Baa. ALFRED vintages show the June–October 2026 values first published 3–8 days after month end; the lag rule conservatively uses 21 days. |
+| `FUNDING_SPREAD` | `CPF3M` (Board of Governors, 3-month AA financial commercial paper) minus `TB3MS` | 1997-01 → 2026-11, monthly | part of NFCI / STLFSI4 (funding markets) | Short-term funding stress of financial firms (2007–08, March 2020). Too short for the recession models. |
+| `TSY_VOL` | `DGS10` (H.15, daily 10-year constant-maturity yield): standard deviation of daily changes within each calendar month, in bp, at least 10 trading days | 1962-01 → present | VIX and STLFSI4 (volatility component) | Realised bond-market volatility. It is not equity volatility: it rises in rate shocks and flights to safety, and less in equity-led selloffs. No public-domain equity index long enough exists (§3.6). |
+
+Rejected candidates: `BAA10Y`, `AAA` (Moody's, copyrighted), the TED spread and LIBOR-based spreads (ICE, licensed), ICE BofA option-adjusted spreads (licensed, §3.2), the Gilchrist–Zakrajšek excess bond premium (built from proprietary bond data; terms not checked), and the broad dollar index volatility (`DTWEXBGS` starts in 2006). Excluded from the substitute models (pre-registration, `PLAN.md` Phase 5) because their history starts after 1984: all three substitutes.
+
 ### 3.7 Structural vulnerabilities (BIS)
 
 BIS credit-to-GDP gap (one-sided, quarterly) and private non-financial sector DSR (quarterly) are
@@ -310,8 +322,8 @@ with `USREC = 0`.
 | ID | Item |
 |---|---|
 | R-1 | Re-read primary papers and confirm the V3 finding summaries in section 2. |
-| L-1 | Obtain/confirm permission for Chicago Fed (NFCI), St. Louis Fed (STLFSI4, USREC), Cboe (VIX) for public display beyond non-commercial research. |
-| L-2 | Moody's permission for any commercial use of Baa spread. |
+| L-1 | Resolved for the public deployment by the open-data default (Phase 5, 2026-12-02): NFCI, STLFSI4 and VIX are used only in local restricted mode. Permission from the Chicago Fed, St. Louis Fed and Cboe is still needed before showing them publicly. USREC needs only a citation of NBER and the St. Louis Fed, shown in the app and README. |
+| L-2 | Same for Moody's Baa: local restricted mode only; permission needed before any public or commercial display. |
 | L-3 | Licensed equity index history for Model B. |
 | D-1 | ✅ Done 2026-12-02 (V1, FRED API): first ALFRED vintage per series is GS10/TB3MS/BAA/FEDFUNDS 1997-01-07, CPILFESL 1996-12-12, PERMIT 1999-08-17, ICSA 2009-05-28, DRTSCILM 2010-04-20, NFCI 2011-05-25, USREC 2011-06-01, SAHMREALTIME 2019-09-06 (real-time by construction anyway), STLFSI4 2022-11-10, PAYEMS 1955-05-06, INDPRO 1927-02-28. VIXCLS exceeds the API limit of 2,000 vintage dates per request and is not revised, so it uses the lag rule. |
 | D-2 | ✅ Implemented: with `MACROSIGNAL_VINTAGES=1` availability comes from ALFRED `realtime_start`; observations older than a series' first vintage fall back to the lag rule (`lag_rule_previntage`) and carry the first vintage's (revised) value. NFCI before 2011 and STLFSI4 before 2022 therefore remain revised history. |

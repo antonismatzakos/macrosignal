@@ -99,9 +99,32 @@ false-positive notes; unverified claims are marked.
 - A full point-in-time rebuild takes about 50 seconds. Fine for batch, but slow for the first load on Streamlit Cloud.
 - With ALFRED vintages (2026-12-02), the same descriptive check gives the same 7 of 8 recessions flagged, COVID-19 still missed, and **51** false-alarm months instead of 40. Revised data made the score look somewhat better than it would have been in real time.
 
+## Phase 5 — Open-data default (2026-12-02)
+
+Goal: the public deployment uses only public-domain series. The series whose FRED badge is "Copyrighted" and whose owners have not granted display permission (Moody's `BAA`, Chicago Fed `NFCI`, St. Louis Fed `STLFSI4`, Cboe `VIXCLS`) become an opt-in local source, off by default (`MACROSIGNAL_RESTRICTED_SOURCES=1` turns them on). `USREC` stays: it only requires citing NBER and the St. Louis Fed.
+
+### Pre-registered substitution protocol (written 2026-12-02, before any substitute was computed or any result was seen)
+
+- **Substitutes (all "Public Domain: Citation Requested" on FRED, checked 2026-12-02).** Parameters are fixed here and will not be changed after seeing results.
+  - `CORP_SPREAD` = Treasury HQM 10-year corporate bond yield (`HQMCB10YR`, monthly, 1984–) minus `GS10`. Replaces `BAA_SPREAD` (credit, critical).
+  - `FUNDING_SPREAD` = 3-month AA financial commercial paper (`CPF3M`, monthly, 1997–) minus `TB3MS`. Short-term funding stress, credit category.
+  - `TSY_VOL` = standard deviation of daily changes in the 10-year Treasury yield (`DGS10`, 1962–) within each calendar month, in basis points, at least 10 trading days. Replaces `VIX` and `STLFSI4` in the market category.
+  - `NFCI` has no single open replacement; its role in the systemic stress score is taken by the three series above.
+  - Systemic stress score (open) = mean risk of `CORP_SPREAD`, `FUNDING_SPREAD`, `TSY_VOL`; the restricted mode keeps `NFCI`, `STLFSI4`, `BAA_SPREAD`, `VIX`.
+- **Recession models.** Same protocol, choices and acceptance test as Phase 3, with the features that use restricted series removed (`BAA_SPREAD.signal`, `BAA_SPREAD.change_6m`, `NFCI.signal`). The open substitutes are **not** added to the models: they start in 1984 or later, and the Phase 3 rule keeps only features with history back to about 1971 so the 1970s and 1980s recessions can be learned from.
+- **Comparison reported.** Both modes run on the same data download and code: (1) Phase 3 metrics for both feature sets; (2) the composite score's descriptive check at the a-priori threshold of 40 (recessions preceded by a crossing within 24 months, false-alarm months) and the band table; (3) correlation of the open and restricted composite and systemic stress scores. All differences are reported, whichever direction they go.
+
+**Deviation from the pre-registration (2026-12-02, found by the second code review, before the PR merged).** The protocol named `HQMCB10YR`, which is the HQM 10-year *spot* rate. `GS10` is a *par* yield, so spot minus par adds a term that moves with the slope of the Treasury curve, not with credit risk. The intended measure (research §3.6b says "10-year par yield") is `HQMCB10YRP`, the HQM par yield, same source, licence and coverage. The code now uses `HQMCB10YRP`. Results for both are reported below; nothing else changed.
+
+### Phase 5 results (2026-12-02; details in docs/model_card.md, "Open-data mode")
+
+- Restricted mode reproduced the Phase 3 vintage results exactly (6m AUC 0.79 / BSS −0.79; 12m AUC 0.83 / BSS −0.46).
+- Open mode, ALFRED vintages: the yield-curve logit was selected at both horizons (the multivariate logistic did worse on 1985–1999 without the Baa spread and NFCI). Test: 6m AUC 0.82 / BSS −0.62, 12m AUC 0.87 / BSS −0.12, 3 of 3 onsets. **Acceptance still fails**, so the app stays monitoring-only. The better test figures come from a different model being selected, not from better data.
+- Composite (revised data, same download, HQM par yield): correlation 0.90 with the restricted composite. At 40, 7 of 8 recessions flagged as in restricted mode (2020 missed), 45 false-alarm months instead of 40. With the registered spot rate it was 6 of 8 (1990 missed, peak 39.0). Systemic stress: correlation 0.59; where both are reliable (2002 on), lower in equity-led stress (2011, 2020) and higher in rate shocks (2022, 2023). Models are unaffected by the spot/par change (the spread is not a model feature); the open vintage rerun after the change gave identical model figures.
+
 ## Open blockers
 
 | ID | Blocker | Owner |
 |---|---|---|
-| B2 | Permissions for copyrighted series before public deployment (research L-1, L-2). | Antonis |
+| B2 | Resolved for the public deployment by the open-data default. Permission is needed only if the copyrighted series should be shown publicly (research L-1, L-2). | Antonis |
 | B3 | Licensed equity index history for Model B (research L-3). | Antonis |

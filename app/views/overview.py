@@ -18,6 +18,16 @@ from ui import (
     setup_page,
 )
 
+SHORT_NAMES = {
+    "CORP_SPREAD": "HQM corporate spread",
+    "FUNDING_SPREAD": "CP funding spread",
+    "TSY_VOL": "Treasury volatility",
+    "NFCI": "NFCI",
+    "STLFSI4": "STLFSI4",
+    "BAA_SPREAD": "Baa spread",
+    "VIX": "VIX",
+}
+
 
 def render(state: AppState) -> None:
     setup_page(state)
@@ -45,7 +55,9 @@ def render(state: AppState) -> None:
         card(
             "Systemic stress score",
             f"{latest['systemic_stress']:.0f}" if pd.notna(latest["systemic_stress"]) else "n/a",
-            "Indicator-based (NFCI, STLFSI4, Baa spread, VIX). Not a banking-crisis probability."
+            "Indicator-based ("
+            + ", ".join(SHORT_NAMES.get(i, i) for i in state.registry.systemic_ids)
+            + "). Not a banking-crisis probability."
             + ("" if latest["systemic_reliable"] else " <b>Unreliable: low coverage.</b>"),
         )
         st.caption(f"Composite change over 3 months: {delta:+.1f} points" if pd.notna(delta) else "")

@@ -118,7 +118,7 @@ def test_stale_critical_indicator_flags_unreliable(registry, settings):
 
 def test_missing_data_reduces_coverage(registry, settings):
     asof = pd.Timestamp("2024-06-30")
-    drop = ["VIX", "STLFSI4", "INDPRO", "PERMIT"]  # two whole categories
+    drop = ["TSY_VOL", "INDPRO", "PERMIT"]  # two whole categories
     f = _feats(registry, asof, overrides={i: {"signal": np.nan} for i in drop})
     s, c = score_asof(f, registry, settings)
     assert s["categories_used"] == 3
@@ -128,10 +128,10 @@ def test_missing_data_reduces_coverage(registry, settings):
 
 def test_insufficient_history_is_not_scored(registry, settings):
     asof = pd.Timestamp("2024-06-30")
-    f = _feats(registry, asof, overrides={"NFCI": {"risk": np.nan}})
+    f = _feats(registry, asof, overrides={"CORP_SPREAD": {"risk": np.nan}})
     s, c = score_asof(f, registry, settings)
-    assert c.set_index("indicator_id").loc["NFCI", "status"] == "insufficient_history"
-    assert not s["reliable"]  # NFCI is critical
+    assert c.set_index("indicator_id").loc["CORP_SPREAD", "status"] == "insufficient_history"
+    assert not s["reliable"]  # CORP_SPREAD is critical
 
 
 def test_lagging_signal_month_is_stale(registry, settings):
@@ -145,11 +145,11 @@ def test_health_verdict_fails_on_stale_critical_series_only(registry):
     from macrosignal.reporting.health import critical_series, health_verdict, summary_markdown
 
     crit = sorted(critical_series(registry))
-    assert "GS10" in crit and "VIXCLS" not in crit
+    assert "GS10" in crit and "DGS10" not in crit
     base = {"age_days": 99, "max_age_days": 75, "synthetic": False, "last_observation": "", "last_available": ""}
     health = pd.DataFrame(
         [
-            {"series_id": "VIXCLS", "status": "stale", **base},
+            {"series_id": "DGS10", "status": "stale", **base},
             {"series_id": "PAYEMS", "status": "fresh", **base},
         ]
     )
@@ -177,26 +177,26 @@ def test_health_gate_ignores_series_of_disabled_indicators(registry):
             "categories": {k: v.model_copy(update={"enabled": k != "credit"}) for k, v in registry.categories.items()}
         }
     )
-    assert "BAA" not in critical_series(off) and "NFCI" not in required_series(off)
+    assert "HQMCB10YRP" not in critical_series(off) and "CPF3M" not in required_series(off)
     health = pd.DataFrame(
-        [{"series_id": "NFCI", "status": "missing", "synthetic": False}, {"series_id": "USREC", "status": "fresh"}]
+        [{"series_id": "CPF3M", "status": "missing", "synthetic": False}, {"series_id": "USREC", "status": "fresh"}]
     )
     scores = pd.DataFrame(
         {"asof": pd.to_datetime(["2026-11-30"]), "reliable": [True], "composite": [10.0], "band": ["Low"]}
     )
     v = health_verdict(health, off, scores)
-    assert v["ok"] and any("NFCI" in w for w in v["warnings"])
+    assert v["ok"] and any("CPF3M" in w for w in v["warnings"])
     assert not health_verdict(health, registry, scores)["ok"]
 
 
 def test_health_gate_fails_on_refresh_failure_of_used_series(registry):
     from macrosignal.reporting.health import health_verdict
 
-    health = pd.DataFrame([{"series_id": "BAA", "status": "fresh", "synthetic": False}])
+    health = pd.DataFrame([{"series_id": "HQMCB10YRP", "status": "fresh", "synthetic": False}])
     scores = pd.DataFrame(
         {"asof": pd.to_datetime(["2026-11-30"]), "reliable": [True], "composite": [10.0], "band": ["Low"]}
     )
-    log = {"series": [{"series_id": "BAA", "status": "failed", "message": "HTTP 400"}]}
+    log = {"series": [{"series_id": "HQMCB10YRP", "status": "failed", "message": "HTTP 400"}]}
     v = health_verdict(health, registry, scores, log)
     assert not v["ok"] and "HTTP 400" in v["errors"][0]
     log["series"][0]["status"] = "ok"
@@ -209,7 +209,7 @@ def test_summary_markdown_blanks_missing_values(registry):
     health = pd.DataFrame(
         [
             {
-                "series_id": "NFCI",
+                "series_id": "HQMCB10YRP",
                 "status": "stale",
                 "age_days": 25.0,
                 "max_age_days": 21.0,
@@ -217,7 +217,7 @@ def test_summary_markdown_blanks_missing_values(registry):
                 "last_observation": "2026-11-01",
                 "last_available": "2026-11-05",
             },
-            {"series_id": "BAA", "status": "missing"},
+            {"series_id": "CPF3M", "status": "missing"},
         ]
     )
     v = health_verdict(health, registry, None)

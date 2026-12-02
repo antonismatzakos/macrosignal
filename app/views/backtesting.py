@@ -40,8 +40,14 @@ def render(state: AppState) -> None:
 def descriptive_section(state: AppState) -> None:
     banner(
         "A <b>descriptive</b> check of the composite score at the a-priori threshold of 40 (lower edge of 'Elevated'). "
-        "Scores are point-in-time, but observations older than each series' first ALFRED vintage use revised data, "
-        "and NFCI/STLFSI4 histories before their vintages are publisher re-estimates. Treat it as optimistic.",
+        "Scores are point-in-time, but observations older than each series' first ALFRED vintage use revised data"
+        + (", " if state.registry.include_restricted else ". ")
+        + (
+            "and NFCI/STLFSI4 histories before their vintages are publisher re-estimates. "
+            if state.registry.include_restricted
+            else ""
+        )
+        + "Treat it as optimistic.",
         "info",
     )
     s = state.scores.copy()
@@ -138,8 +144,8 @@ def descriptive_section(state: AppState) -> None:
                 ],
                 "Systemic stress": [
                     round(s["systemic_stress"].asof(pd.Timestamp(d)), 1)
-                    if pd.Timestamp(d) >= comp.index.min()
-                    else np.nan
+                    if pd.Timestamp(d) >= comp.index.min() and bool(s["systemic_reliable"].asof(pd.Timestamp(d)))
+                    else np.nan  # blank where too few of its indicators had data (shown as unreliable)
                     for _, d in NON_RECESSION_EPISODES
                 ],
             }
@@ -148,8 +154,15 @@ def descriptive_section(state: AppState) -> None:
         width="stretch",
     )
     st.caption(
-        "These are equity-market or financial-stress events, not NBER recessions. A high systemic stress score here is "
+        "These are equity-market or financial-stress events, not NBER recessions. Systemic stress is blank where too few "
+        "of its indicators had data at the time. A high systemic stress score here is "
         "the intended behaviour; it must not be read as a recession call."
+        + (
+            ""
+            if state.registry.include_restricted
+            else " In open-data mode the stress score is built from bond and funding markets (no equity volatility), "
+            "so it reacts less to equity-led episodes such as 2011 and March 2020 than to rate shocks."
+        )
     )
 
 

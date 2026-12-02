@@ -12,14 +12,14 @@ from macrosignal.ingestion.providers import FAR_FUTURE, _frame
 @pytest.fixture(autouse=True)
 def tmp_data_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("MACROSIGNAL_DATA_DIR", str(tmp_path / "data"))
-    for k in ("FRED_API_KEY", "MACROSIGNAL_ALLOW_CSV", "MACROSIGNAL_VINTAGES"):
+    for k in ("FRED_API_KEY", "MACROSIGNAL_ALLOW_CSV", "MACROSIGNAL_VINTAGES", "MACROSIGNAL_RESTRICTED_SOURCES"):
         monkeypatch.delenv(k, raising=False)
     return tmp_path / "data"
 
 
 @pytest.fixture(scope="session")
 def registry():
-    return load_registry()
+    return load_registry(include_restricted=False)  # session fixture: built before the env var is cleared
 
 
 @pytest.fixture(scope="session")
