@@ -96,10 +96,7 @@ def scrub_meta() -> int:
         except ValueError:  # not valid JSON: fall back to redacting the text
             text = redact(raw)
         if text != raw:
-            try:
-                _atomic_write(p, text)
-            except OSError:
-                continue
+            _atomic_write(p, text)  # let failures propagate: the workflows must not cache/upload unredacted files
             fixed += 1
     return fixed
 
