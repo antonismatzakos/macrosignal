@@ -7,23 +7,30 @@
 # direction: +1 if higher values mean more risk, -1 if lower values mean more risk.
 # signal: which feature column feeds the risk score.
 # threshold: optional named threshold; basis is "source_supported" or "experimental".
+# restricted: copyrighted series without display permission (PLAN.md Phase 5). They are fetched and
+#   used only when MACROSIGNAL_RESTRICTED_SOURCES=1 (local, opt-in). Indicators built from them carry
+#   variant: restricted; their public-data substitutes carry variant: open.
 
 raw_series:
   GS10:      {provider: fred, frequency: M, unit: "Percent", source: "Board of Governors, H.15", licence: "Public Domain: Citation Requested", lag_days: 1, lag_reference: period_end}
   TB3MS:     {provider: fred, frequency: M, unit: "Percent", source: "Board of Governors, H.15", licence: "Public Domain: Citation Requested", lag_days: 1, lag_reference: period_end}
   FEDFUNDS:  {provider: fred, frequency: M, unit: "Percent", source: "Board of Governors, H.15", licence: "Public Domain: Citation Requested", lag_days: 1, lag_reference: period_end}
   CPILFESL:  {provider: fred, frequency: M, unit: "Index 1982-1984=100", source: "U.S. Bureau of Labor Statistics", licence: "Public Domain: Citation Requested", lag_days: 15, lag_reference: period_end}
-  BAA:       {provider: fred, frequency: M, unit: "Percent", source: "Moody's via FRED", licence: "Copyrighted (Moody's): citation required; commercial use needs permission", lag_days: 1, lag_reference: period_end}
-  NFCI:      {provider: fred, frequency: W, unit: "Index", source: "Federal Reserve Bank of Chicago", licence: "Copyrighted: Citation Required", lag_days: 5, lag_reference: period_end, revised_history: true}
-  STLFSI4:   {provider: fred, frequency: W, unit: "Index", source: "Federal Reserve Bank of St. Louis", licence: "Copyrighted: Citation Required", lag_days: 7, lag_reference: period_end, revised_history: true}
+  BAA:       {provider: fred, frequency: M, unit: "Percent", source: "Moody's via FRED", licence: "Copyrighted (Moody's): citation required; commercial use needs permission", lag_days: 1, lag_reference: period_end, restricted: true}
+  NFCI:      {provider: fred, frequency: W, unit: "Index", source: "Federal Reserve Bank of Chicago", licence: "Copyrighted: Citation Required", lag_days: 5, lag_reference: period_end, revised_history: true, restricted: true}
+  STLFSI4:   {provider: fred, frequency: W, unit: "Index", source: "Federal Reserve Bank of St. Louis", licence: "Copyrighted: Citation Required", lag_days: 7, lag_reference: period_end, revised_history: true, restricted: true}
   DRTSCILM:  {provider: fred, frequency: Q, unit: "Percent (net)", source: "Board of Governors, SLOOS", licence: "Public Domain: Citation Requested", lag_days: 45, lag_reference: period_start}
   SAHMREALTIME: {provider: fred, frequency: M, unit: "Percentage points", source: "Claudia Sahm via FRED", licence: "Public Domain: Citation Requested", lag_days: 10, lag_reference: period_end}
   ICSA:      {provider: fred, frequency: W, unit: "Number", source: "U.S. Employment and Training Administration", licence: "Public Domain: Citation Requested", lag_days: 5, lag_reference: period_end}
   PAYEMS:    {provider: fred, frequency: M, unit: "Thousands of persons", source: "U.S. Bureau of Labor Statistics", licence: "Public Domain: Citation Requested", lag_days: 10, lag_reference: period_end}
   INDPRO:    {provider: fred, frequency: M, unit: "Index 2017=100", source: "Board of Governors, G.17", licence: "Public Domain: Citation Requested", lag_days: 17, lag_reference: period_end}
   PERMIT:    {provider: fred, frequency: M, unit: "Thousands of units, SAAR", source: "U.S. Census Bureau / HUD", licence: "Public Domain: Citation Requested", lag_days: 18, lag_reference: period_end}
-  VIXCLS:    {provider: fred, frequency: D, unit: "Index", source: "Cboe via FRED", licence: "Copyrighted: Citation Required (Cboe)", lag_days: 1, lag_reference: period_end, vintages: false}  # unrevised market data; ALFRED caps a request at 2000 vintage dates
-  USREC:     {provider: fred, frequency: M, unit: "Binary", source: "NBER chronology via FRED", licence: "Copyrighted: Citation Required", lag_days: 0, lag_reference: period_end, label: true}
+  VIXCLS:    {provider: fred, frequency: D, unit: "Index", source: "Cboe via FRED", licence: "Copyrighted: Citation Required (Cboe)", lag_days: 1, lag_reference: period_end, vintages: false, restricted: true}  # unrevised market data; ALFRED caps a request at 2000 vintage dates
+  USREC:     {provider: fred, frequency: M, unit: "Binary", source: "NBER Business Cycle Dating Committee chronology via FRED (St. Louis Fed)", licence: "Copyrighted: Citation Required (citation given in app and README)", lag_days: 0, lag_reference: period_end, label: true}
+  # Public-domain substitutes (PLAN.md Phase 5). HQM: the October value appeared on ALFRED between Oct 20 and Nov 5.
+  HQMCB10YR: {provider: fred, frequency: M, unit: "Percent", source: "U.S. Department of the Treasury, HQM Corporate Bond Yield Curve", licence: "Public Domain: Citation Requested", lag_days: 21, lag_reference: period_end}
+  CPF3M:     {provider: fred, frequency: M, unit: "Percent", source: "Board of Governors, Commercial Paper release", licence: "Public Domain: Citation Requested", lag_days: 1, lag_reference: period_end}
+  DGS10:     {provider: fred, frequency: D, unit: "Percent", source: "Board of Governors, H.15", licence: "Public Domain: Citation Requested", lag_days: 1, lag_reference: period_end, vintages: false}  # daily; ALFRED caps a request at 2000 vintage dates
 
 categories:
   monetary:   {name: "Monetary conditions", weight: 1.0}
@@ -63,7 +70,29 @@ indicators:
     signal: level
     direction: 1
     critical: true
+    variant: restricted
     interpretation: "Wider spreads reflect higher default risk premia and tighter credit supply."
+  CORP_SPREAD:
+    name: "High-quality corporate bond yield (Treasury HQM, 10-year) minus 10-year Treasury"
+    category: credit
+    inputs: [HQMCB10YR, GS10]
+    construction: spread
+    unit: "Percentage points"
+    signal: level
+    direction: 1
+    critical: true
+    variant: open
+    interpretation: "Public-domain credit spread on A-to-AAA corporate bonds. It widens in credit stress but less than lower-rated (Baa) spreads, and starts in 1984."
+  FUNDING_SPREAD:
+    name: "3-month financial commercial paper minus 3-month Treasury bill"
+    category: credit
+    inputs: [CPF3M, TB3MS]
+    construction: spread
+    unit: "Percentage points"
+    signal: level
+    direction: 1
+    variant: open
+    interpretation: "Short-term funding stress for financial firms; spikes in bank and money-market stress (2007-08, 2020). Starts in 1997."
   NFCI:
     name: "Chicago Fed National Financial Conditions Index"
     category: credit
@@ -73,6 +102,7 @@ indicators:
     direction: 1
     critical: true
     threshold: {value: 0.0, side: above, basis: source_supported, label: "Tighter than average", reference: "Chicago Fed NFCI sign convention"}
+    variant: restricted
     interpretation: "Positive values mean financial conditions tighter than average. History is re-estimated every week (revised_history)."
   SLOOS_CI:
     name: "Net % of banks tightening C&I loan standards (large/medium firms)"
@@ -134,6 +164,7 @@ indicators:
     signal: level
     direction: 1
     threshold: {value: 30.0, side: above, basis: experimental, label: "VIX above 30"}
+    variant: restricted
     interpretation: "Option-implied equity volatility; spikes in stress episodes, often without recessions."
   STLFSI4:
     name: "St. Louis Fed Financial Stress Index"
@@ -143,8 +174,20 @@ indicators:
     signal: level
     direction: 1
     threshold: {value: 0.0, side: above, basis: source_supported, label: "Above-normal stress", reference: "St. Louis Fed STLFSI construction"}
+    variant: restricted
     interpretation: "Composite of market stress measures. History is re-estimated (revised_history)."
+  TSY_VOL:
+    name: "10-year Treasury yield volatility (s.d. of daily changes within the month)"
+    category: market
+    inputs: [DGS10]
+    construction: realised_vol
+    unit: "Basis points per day"
+    signal: level
+    direction: 1
+    variant: open
+    interpretation: "Realised interest-rate volatility from public H.15 data. Rises in bond-market and flight-to-safety stress; unlike VIX it does not measure equity-market fear directly."
 
 # Indicators combined into the separate indicator-based systemic stress score (NOT a probability).
 systemic_stress:
-  indicators: [NFCI, STLFSI4, BAA_SPREAD, VIX]
+  indicators: [CORP_SPREAD, FUNDING_SPREAD, TSY_VOL]          # open (default) mode
+  restricted_indicators: [NFCI, STLFSI4, BAA_SPREAD, VIX]     # MACROSIGNAL_RESTRICTED_SOURCES=1

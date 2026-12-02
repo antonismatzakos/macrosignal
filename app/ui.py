@@ -110,4 +110,6 @@ def add_recessions(fig: go.Figure, state: AppState, start: pd.Timestamp | None =
 
 
 def recession_caption() -> None:
-    st.caption("Grey shading: NBER recessions (USREC). Recession dates are announced 4-21 months after the fact.")
+    st.caption(
+        "Grey shading: NBER recessions (source: NBER business cycle dating, via FRED USREC). Recession dates are announced 4-21 months after the fact."
+    )

@@ -1,6 +1,19 @@
 # Phase 3 recession-onset modelling. Protocol pre-registered in PLAN.md (2026-12-02).
 horizons: [6, 12]                       # months
-features:                               # "<indicator>.<feature column>" from the point-in-time feature panel
+# "<indicator>.<feature column>" from the point-in-time feature panel.
+# Open-data feature set (default): the Phase 3 set minus features built from restricted series
+# (pre-registered in PLAN.md Phase 5; the open substitutes start in 1984 or later, so they are not added).
+features:
+  - YC_10Y3M.signal
+  - YC_10Y3M.breach_months_24m
+  - REAL_FFR.signal
+  - SAHM.signal
+  - ICSA.signal
+  - PAYEMS.signal
+  - INDPRO.signal
+  - PERMIT.signal
+# Phase 3 feature set, used when MACROSIGNAL_RESTRICTED_SOURCES=1.
+restricted_features:
   - YC_10Y3M.signal
   - YC_10Y3M.breach_months_24m
   - REAL_FFR.signal

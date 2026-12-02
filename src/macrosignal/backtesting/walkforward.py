@@ -190,6 +190,7 @@ def run_backtest(
         "eval_start": ms.eval_start,
         "selection_end": ms.selection_end,
         "features": ms.features,
+        "data_mode": ms.data_mode,
         "trained_at": pd.Timestamp.now(tz="UTC").isoformat(timespec="seconds"),
         "last_asof": str(last_asof.date()),
         "data_vintage_mode": bool((observations["availability_method"] == "vintage").any()),

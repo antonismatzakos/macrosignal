@@ -266,8 +266,13 @@ _SYNTH_PARAMS: dict[str, tuple[float, float, float]] = {
     "DRTSCILM": (5.0, 4.0, 25.0),
     "SAHMREALTIME": (0.1, 0.03, 0.9),
     "VIXCLS": (19.0, 2.0, 12.0),
+    "HQMCB10YR": (6.5, 0.15, 0.5),
+    "CPF3M": (4.7, 0.15, -0.8),
+    "DGS10": (5.5, 0.15, -0.5),
     "USREC": (0.0, 0.0, 0.0),
 }
+_SYNTH_DAILY_NOISE: dict[str, float] = {"DGS10": 0.04}  # daily noise sd (percent) for realised-vol inputs
+
 _SYNTH_GROWTH: dict[str, tuple[float, float, float]] = {
     # index-like series: (start level, monthly drift, stress drag)
     "CPILFESL": (30.0, 0.0030, -0.001),
@@ -331,6 +336,11 @@ class SyntheticProvider(Provider):
             freq = "W-FRI" if cfg.frequency == "W" else "B"
             idx = pd.date_range(m.index[0], self.end, freq=freq)
             m = m.reindex(idx, method="ffill")
+            if series_id in _SYNTH_DAILY_NOISE:
+                # day-to-day moves (larger in stress) so realised-volatility indicators have something to measure
+                rng = np.random.default_rng(zlib.crc32(series_id.encode()) + self.seed + 1)
+                stress = pd.Series(self._stress, index=self._months).reindex(idx, method="ffill").to_numpy()
+                m = m + rng.normal(0.0, 1.0, len(m)) * _SYNTH_DAILY_NOISE[series_id] * (1.0 + 2.0 * stress)
         if since is not None:
             m = m[m.index >= since]
         obs = pd.Series(m.index)

@@ -139,6 +139,8 @@ def _check_models(scores: pd.DataFrame | None):
         proto = models[0]["protocol"]
         if proto.get("revision") != PROTOCOL_REVISION:
             return None, "Stored model results were made by an older version of the evaluation code and are hidden."
+        if proto.get("data_mode", "restricted") != load_model_settings().data_mode:
+            return None, "Stored model results were made in the other data mode (restricted vs open) and are hidden."
         last_model = pd.Timestamp(proto["last_asof"]).to_period("M")
     except Exception as exc:  # noqa: BLE001 - a corrupt artefact must never take down monitoring
         return None, f"Stored model results could not be read ({type(exc).__name__}) and are hidden."
@@ -172,6 +174,11 @@ def _current_models(scores: pd.DataFrame | None, refresh_log: dict | None):
     return models, ""
 
 
+def _log_mode(log: dict | None) -> str:
+    """Data mode of a stored refresh; runs before the open-data change all used restricted sources."""
+    return (log or {}).get("data_mode", "restricted")
+
+
 def _is_old(log: dict | None) -> bool:
     if not log:
         return True
@@ -189,6 +196,10 @@ def load_state() -> AppState:
     note = ""
     log = read_meta("refresh_log")
     have_real = read_frame("scores", "scores") is not None and log is not None and not log.get("is_synthetic", True)
+    if have_real and _log_mode(log) != registry.mode:
+        # data built in the other mode (e.g. with restricted sources) must be rebuilt, never shown
+        have_real = False
+        note = f"Stored data was built in {_log_mode(log)} mode; rebuilding in {registry.mode} mode."
 
     provider = make_provider(settings)
     if provider is not None and (not have_real or _is_old(log)):
@@ -207,7 +218,8 @@ def load_state() -> AppState:
         demo_failed = bool(
             (read_meta("backtest_status") or {}).get("error")
         )  # don't retry a failing demo on every load
-        if demo_scores is None or (_check_models(demo_scores)[0] is None and not demo_failed):
+        demo_mode_ok = _log_mode(read_meta("refresh_log")) == registry.mode
+        if demo_scores is None or not demo_mode_ok or (_check_models(demo_scores)[0] is None and not demo_failed):
             _pipeline(registry, settings, SyntheticProvider())
         note = note or "No real data source configured (FRED_API_KEY not set)."
 

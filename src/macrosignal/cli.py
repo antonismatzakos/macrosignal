@@ -112,8 +112,8 @@ def _backtest_summary(metrics: dict) -> None:
     lines = [
         "## MacroSignal model retrain",
         "",
-        f"Version `{metrics['version']}`, data to {proto['last_asof']}, vintages: {proto['data_vintage_mode']}, "
-        f"synthetic: {proto['synthetic']}.",
+        f"Version `{metrics['version']}`, data mode: {proto.get('data_mode', 'n/a')}, data to {proto['last_asof']}, "
+        f"vintages: {proto['data_vintage_mode']}, synthetic: {proto['synthetic']}.",
         "",
         "| Horizon | Selected model | Test ROC-AUC | Brier skill | Recessions detected | Accepted |",
         "|---|---|---|---|---|---|",
@@ -127,6 +127,21 @@ def _backtest_summary(metrics: dict) -> None:
             f"{t.get('events_detected')}/{t.get('events_total')} | {'yes' if m['acceptance']['passed'] else 'no'} |"
         )
     lines.append("\nA failed acceptance test keeps the app in monitoring-only mode (no probabilities shown).\n")
+    bands = metrics.get("band_validation") or []
+    if bands:
+        lines += [
+            "Composite score bands (expansion months, confirmed labels only; descriptive):",
+            "",
+            "| Band | Months | Onset within 6m | Onset within 12m |",
+            "|---|---|---|---|",
+        ]
+        for b in bands:
+            r6, r12 = b.get("onset_rate_6m"), b.get("onset_rate_12m")
+            lines.append(
+                f"| {b['band']} | {b['months']} | {'n/a' if r6 is None else f'{r6:.0%}'} | "
+                f"{'n/a' if r12 is None else f'{r12:.0%}'} |"
+            )
+        lines.append("")
     with open(path, "a", encoding="utf-8") as f:
         f.write("\n".join(lines))
 

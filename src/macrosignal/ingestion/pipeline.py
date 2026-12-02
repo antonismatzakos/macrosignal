@@ -69,7 +69,7 @@ def refresh(
 ) -> list[SeriesResult]:
     results: list[SeriesResult] = []
     vintage_mode = getattr(provider, "vintages", False)
-    for sid in series or list(registry.raw_series):
+    for sid in series or list(registry.active_raw_series):
         cfg = registry.raw_series[sid]
         existing = read_raw(sid)
         # switching between synthetic and real data always triggers a full download
@@ -101,6 +101,7 @@ def refresh(
         {
             "refreshed_at": now,
             "provider": provider.name,
+            "data_mode": registry.mode,
             "vintages": vintage_mode,
             "is_synthetic": provider.name == "synthetic",
             "series": [r.__dict__ for r in results],
@@ -112,7 +113,8 @@ def refresh(
 def build_processed(registry: Registry) -> pd.DataFrame:
     frames = []
     report = []
-    for sid in registry.raw_series:
+    # only the current mode's series: restricted files left in data/ from an opt-in run are not published
+    for sid in registry.active_raw_series:
         df = read_raw(sid)
         rep = validate_observations(df, sid)
         report.append(rep.as_dict())

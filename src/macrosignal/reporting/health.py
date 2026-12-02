@@ -13,7 +13,7 @@ def series_health(
 ) -> pd.DataFrame:
     asof = asof or pd.Timestamp.now(tz=None).normalize()
     rows = []
-    for sid, cfg in registry.raw_series.items():
+    for sid, cfg in registry.active_raw_series.items():
         g = observations[observations["series_id"] == sid]
         if g.empty:
             rows.append(

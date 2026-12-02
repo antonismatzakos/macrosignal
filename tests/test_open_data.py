@@ -1,0 +1,121 @@
+"""Open-data default: restricted (copyrighted) series are opt-in and never used or published by default."""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from macrosignal.config import load_model_settings, load_registry
+from macrosignal.features.builder import build_features
+from macrosignal.features.transforms import realised_vol_monthly
+from macrosignal.ingestion.pipeline import refresh
+from macrosignal.ingestion.providers import SyntheticProvider
+from macrosignal.storage import read_observations
+
+RESTRICTED = {"BAA", "NFCI", "STLFSI4", "VIXCLS"}
+
+
+def test_default_mode_uses_no_restricted_series(registry, monkeypatch):
+    monkeypatch.delenv("MACROSIGNAL_RESTRICTED_SOURCES", raising=False)
+    reg = load_registry()
+    assert reg.mode == "open" and not reg.include_restricted
+    assert {k for k, v in reg.raw_series.items() if v.restricted} == RESTRICTED
+    assert not RESTRICTED & set(reg.active_raw_series)
+    for ind in reg.active_indicators.values():
+        assert not RESTRICTED & set(ind.inputs)
+    assert set(reg.systemic_ids) == {"CORP_SPREAD", "FUNDING_SPREAD", "TSY_VOL"}
+    ms = load_model_settings()
+    assert ms.data_mode == "open"
+    used = {f.split(".")[0] for f in ms.features}
+    assert not used & {"BAA_SPREAD", "NFCI", "STLFSI4", "VIX"}
+    assert used <= set(reg.active_indicators)
+
+
+def test_restricted_mode_is_the_phase3_configuration(monkeypatch):
+    monkeypatch.setenv("MACROSIGNAL_RESTRICTED_SOURCES", "1")
+    reg = load_registry()
+    assert reg.mode == "restricted"
+    assert set(reg.active_indicators) == {
+        "YC_10Y3M",
+        "REAL_FFR",
+        "BAA_SPREAD",
+        "NFCI",
+        "SLOOS_CI",
+        "SAHM",
+        "ICSA",
+        "PAYEMS",
+        "INDPRO",
+        "PERMIT",
+        "VIX",
+        "STLFSI4",
+    }
+    assert reg.systemic_ids == ["NFCI", "STLFSI4", "BAA_SPREAD", "VIX"]
+    ms = load_model_settings()
+    assert ms.data_mode == "restricted" and ms.features == ms.restricted_features
+    assert "NFCI.signal" in ms.features
+
+
+@pytest.mark.parametrize("value", ["0", "", "true", "yes"])
+def test_only_exact_opt_in_enables_restricted(monkeypatch, value):
+    monkeypatch.setenv("MACROSIGNAL_RESTRICTED_SOURCES", value)
+    assert load_registry().mode == "open"
+
+
+def test_registry_rejects_open_indicator_on_restricted_input(registry):
+    from macrosignal.config import Registry
+
+    data = registry.model_dump()
+    data["indicators"]["BAA_SPREAD"]["variant"] = "both"
+    with pytest.raises(ValueError, match="restricted"):
+        Registry.model_validate(data)
+    data = registry.model_dump()
+    data["systemic_stress"]["indicators"] = ["NFCI"]
+    with pytest.raises(ValueError, match="not available"):
+        Registry.model_validate(data)
+
+
+def test_open_refresh_neither_fetches_nor_publishes_restricted_files(monkeypatch):
+    monkeypatch.delenv("MACROSIGNAL_RESTRICTED_SOURCES", raising=False)
+    end = pd.Timestamp("2010-12-31")
+    # a restricted file left in data/ by an earlier opt-in run
+    restricted_reg = load_registry(include_restricted=True)
+    refresh(SyntheticProvider(end=end), restricted_reg, series=["NFCI"])
+    reg = load_registry()
+    res = refresh(SyntheticProvider(end=end), reg)
+    assert {r.series_id for r in res} == set(reg.active_raw_series)
+    obs = read_observations()
+    assert not RESTRICTED & set(obs["series_id"].unique())
+    assert {"HQMCB10YR", "CPF3M", "DGS10", "USREC"} <= set(obs["series_id"].unique())
+
+
+def test_realised_vol_matches_hand_computation():
+    idx = pd.bdate_range("2021-03-01", "2021-04-30")
+    rng = np.random.default_rng(0)
+    vals = pd.Series(2.0 + np.cumsum(rng.normal(0, 0.05, len(idx))), index=idx)
+    vals.iloc[3] = np.nan  # holiday: skipped, not filled
+    vol = realised_vol_monthly(vals)
+    clean = vals.dropna()
+    d = 100 * clean.diff().iloc[1:]
+    march = d[d.index.month == 3].std(ddof=1)
+    assert vol.loc["2021-03-01"] == pytest.approx(march)
+    assert list(vol.index) == [pd.Timestamp("2021-03-01"), pd.Timestamp("2021-04-01")]
+
+
+def test_realised_vol_needs_enough_days():
+    idx = pd.bdate_range("2021-03-01", "2021-04-07")  # only 5 April days
+    vol = realised_vol_monthly(pd.Series(np.linspace(1, 2, len(idx)), index=idx))
+    assert np.isnan(vol.loc["2021-04-01"]) and not np.isnan(vol.loc["2021-03-01"])
+
+
+def test_realised_vol_indicator_is_point_in_time(registry, settings):
+    end = pd.Timestamp("2015-12-31")
+    obs = SyntheticProvider(end=end).fetch("DGS10", registry.raw_series["DGS10"])
+    asof = pd.Timestamp("2015-06-15")
+    f = build_features(obs, registry, settings, pd.DatetimeIndex([asof]))
+    row = f.set_index("indicator_id").loc["TSY_VOL"]
+    # June has only ~10 changes known by the 15th (needs 10), so the latest full value is May or June
+    assert row["observation_month"] <= pd.Timestamp("2015-06-01")
+    known = obs[obs["available_date"] <= asof].set_index("observation_date")["value"]
+    expected = realised_vol_monthly(known).dropna().iloc[-1]
+    assert row["level"] == pytest.approx(expected)

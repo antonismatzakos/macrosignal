@@ -21,7 +21,7 @@ def render(state: AppState) -> None:
     c = c[pd.to_datetime(c["asof"]) == pd.to_datetime(c["asof"]).max()].set_index("indicator_id")
 
     rows = []
-    for iid, ind in reg.indicators.items():
+    for iid, ind in reg.mode_indicators.items():
         r = f.loc[iid] if iid in f.index else pd.Series(dtype=object)
         rows.append(
             {
@@ -53,7 +53,7 @@ def render(state: AppState) -> None:
     )
 
     st.divider()
-    iid = st.selectbox("Indicator", list(reg.indicators), format_func=lambda k: reg.indicators[k].name)
+    iid = st.selectbox("Indicator", list(reg.mode_indicators), format_func=lambda k: reg.indicators[k].name)
     ind = reg.indicators[iid]
     hist = state.history[iid].dropna(how="all")
     r = f.loc[iid] if iid in f.index else pd.Series(dtype=object)

@@ -29,8 +29,12 @@ class IndicatorSnapshot:
 def indicator_snapshot(
     iid: str, ind: IndicatorConfig, registry: Registry, store: PointInTimeStore, asof: pd.Timestamp
 ) -> IndicatorSnapshot:
-    inputs = [T.to_monthly(store.series(s, asof)) for s in ind.inputs]
-    series = T.construct(ind.construction, inputs)
+    if ind.construction == "realised_vol":
+        # needs the daily observations, so it is computed before monthly aggregation
+        series = T.realised_vol_monthly(store.series(ind.inputs[0], asof))
+    else:
+        inputs = [T.to_monthly(store.series(s, asof)) for s in ind.inputs]
+        series = T.construct(ind.construction, inputs)
     signal = T.signal_series(series, ind.signal) if not series.empty else series
     avail = [store.availability(s, asof) for s in ind.inputs]
     # an indicator is only as fresh as its stalest input
@@ -129,7 +133,7 @@ def latest_history(
     store = PointInTimeStore(observations)
     asof = asof or pd.Timestamp.now(tz=None)
     out = {}
-    for iid, ind in registry.indicators.items():
+    for iid, ind in registry.mode_indicators.items():
         snap = indicator_snapshot(iid, ind, registry, store, asof)
         out[iid] = pd.DataFrame({"value": snap.series, "signal": snap.signal})
     return out

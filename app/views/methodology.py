@@ -30,14 +30,24 @@ def render(state: AppState) -> None:
             "Data retrieved from **FRED®, Federal Reserve Bank of St. Louis** "
             "([fred.stlouisfed.org](https://fred.stlouisfed.org)), subject to the "
             "[FRED Terms of Use](https://fred.stlouisfed.org/legal/) and to each original owner's terms. "
-            "Licence status as shown on FRED. Copyrighted series are displayed here with citation; permission for "
-            "public display is still being confirmed with their owners (see the public-release checklist in "
-            "docs/operations.md). The repository and its workflows never publish raw data, but tables and charts "
-            "here can be exported by viewers, so a public deployment counts as display."
+            "Licence status as shown on FRED. "
+            + (
+                "This deployment uses **public-domain series only** (open-data mode). Copyrighted series "
+                "(Moody's Baa, Chicago Fed NFCI, St. Louis Fed STLFSI4, Cboe VIX) are replaced by public substitutes "
+                "described in the methodology; they can be switched on for local use only with "
+                "`MACROSIGNAL_RESTRICTED_SOURCES=1`. "
+                if state.registry.mode == "open"
+                else "**Restricted mode is on:** copyrighted series without public display permission are in use. "
+                "Do not publish this deployment. "
+            )
+            + "The repository and its workflows never publish raw data.\n\n"
+            "Recession dates: **National Bureau of Economic Research (NBER), US Business Cycle Expansions and "
+            "Contractions** ([nber.org/research/business-cycle-dating](https://www.nber.org/research/business-cycle-dating)), "
+            "retrieved as `USREC` from FRED, Federal Reserve Bank of St. Louis."
         )
         rows = [
             {"Series": sid, "Source": c.source, "Licence (FRED badge)": c.licence, "Frequency": c.frequency}
-            for sid, c in state.registry.raw_series.items()
+            for sid, c in state.registry.active_raw_series.items()
         ]
         st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
     with tab2:
