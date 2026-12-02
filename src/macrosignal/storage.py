@@ -58,12 +58,37 @@ def read_frame(layer_name: str, name: str) -> pd.DataFrame | None:
 
 
 def write_meta(name: str, payload: Any) -> None:
-    (layer("meta") / f"{name}.json").write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
+    from macrosignal.ingestion.providers import redact
+
+    text = redact(json.dumps(payload, indent=2, default=str))
+    (layer("meta") / f"{name}.json").write_text(text, encoding="utf-8")
 
 
 def read_meta(name: str) -> Any | None:
+    from macrosignal.ingestion.providers import redact
+
     p = layer("meta") / f"{name}.json"
-    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+    if not p.exists():
+        return None
+    raw = p.read_text(encoding="utf-8")
+    clean = redact(raw)
+    if clean != raw:  # self-heal metadata written before keys were redacted
+        p.write_text(clean, encoding="utf-8")
+    return json.loads(clean)
+
+
+def scrub_meta() -> int:
+    """Redact API keys from every stored metadata file (run before caching or uploading data). Returns files fixed."""
+    from macrosignal.ingestion.providers import redact
+
+    fixed = 0
+    for p in layer("meta").glob("*.json"):
+        raw = p.read_text(encoding="utf-8")
+        clean = redact(raw)
+        if clean != raw:
+            p.write_text(clean, encoding="utf-8")
+            fixed += 1
+    return fixed
 
 
 def _json_safe(x: Any) -> Any:

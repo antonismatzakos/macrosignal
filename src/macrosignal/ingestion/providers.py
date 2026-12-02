@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import io
+import os
 import re
 import time
 import zlib
@@ -41,12 +42,20 @@ class ClientError(ProviderError):
     """4xx responses other than 429: not retried (bad key, unknown series)."""
 
 
-_SECRET_PARAM = re.compile(r"(api_key=)[^&\s'\"]+", re.IGNORECASE)
+# api_key=..., api_key%3D..., 'api_key': '...', "api_key":"..."
+_SECRET_PARAM = re.compile(r"""(api_key(?:=|%3D|['"]?\s*[:=]\s*['"]?))[^&\s'"%,}]+""", re.IGNORECASE)
 
 
 def redact(text: object) -> str:
-    """Remove API keys from text that may contain request URLs (exception messages, logs)."""
-    return _SECRET_PARAM.sub(r"\1***", str(text))
+    """Remove API keys from text that may contain request URLs (exception messages, logs, stored metadata).
+
+    Masks any api_key parameter however it is encoded, and the configured key itself wherever it appears.
+    """
+    if text is None or (isinstance(text, float) and text != text):
+        return ""
+    out = _SECRET_PARAM.sub(r"\1***", str(text))
+    key = os.environ.get("FRED_API_KEY", "")
+    return out.replace(key, "***") if len(key) >= 8 else out
 
 
 def with_retries(fn: Callable[[], requests.Response], settings: RefreshSettings, what: str) -> requests.Response:

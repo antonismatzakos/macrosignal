@@ -21,7 +21,7 @@ from macrosignal.ingestion.pipeline import make_provider, refresh
 from macrosignal.ingestion.providers import SyntheticProvider
 from macrosignal.reporting.health import series_health
 from macrosignal.scoring.composite import score_panel
-from macrosignal.storage import read_frame, read_meta, read_observations, write_frame, write_meta
+from macrosignal.storage import read_frame, read_meta, read_observations, scrub_meta, write_frame, write_meta
 
 
 def cmd_refresh(full: bool, synthetic: bool) -> int:
@@ -167,6 +167,7 @@ def main(argv: list[str] | None = None) -> int:
     hp.add_argument("--strict", action="store_true", help="exit 1 if critical data is stale/missing or unreliable")
     sub.add_parser("backtest")
     args = p.parse_args(argv)
+    scrub_meta()  # never carry an API key forward in stored metadata
     if args.cmd == "refresh":
         return cmd_refresh(args.full, args.synthetic)
     if args.cmd == "features":

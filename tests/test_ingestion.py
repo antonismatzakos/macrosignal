@@ -180,3 +180,36 @@ def test_provider_errors_never_contain_the_api_key():
         with_retries(boom, rs, "fred_api:BAA")
     assert secret not in str(e.value) and "api_key=***" in str(e.value)
     assert secret not in redact(f"API_KEY={secret}")
+
+
+def test_api_key_never_reaches_refresh_log_health_or_meta(registry, monkeypatch):
+    from macrosignal.ingestion.providers import Provider, ProviderError, redact
+    from macrosignal.reporting.health import health_verdict, summary_markdown
+    from macrosignal.storage import layer, scrub_meta
+
+    secret = "fedcba9876543210fedcba9876543210"
+    monkeypatch.setenv("FRED_API_KEY", secret)
+
+    class LeakyProvider(Provider):
+        name = "leaky"
+
+        def fetch(self, series_id, cfg, since=None):
+            raise ProviderError(f"url: /obs%3Fapi_key%3D{secret} params={{'api_key': '{secret}'}} raw {secret}")
+
+    res = refresh(LeakyProvider(), registry, series=["BAA"])
+    assert res[0].status == "failed" and secret not in res[0].message
+    stored = (layer("meta") / "refresh_log.json").read_text(encoding="utf-8")
+    assert secret not in stored
+
+    # a log written before redaction existed is healed on read and by scrub_meta
+    (layer("meta") / "old.json").write_text(f'{{"message": "x?api_key={secret}&y"}}', encoding="utf-8")
+    assert scrub_meta() == 1 and secret not in (layer("meta") / "old.json").read_text(encoding="utf-8")
+
+    log = {"series": [{"series_id": "BAA", "status": "failed", "message": f"api_key={secret}"}]}
+    health = pd.DataFrame([{"series_id": "BAA", "status": "fresh", "synthetic": False}])
+    scores = pd.DataFrame(
+        {"asof": pd.to_datetime(["2026-11-30"]), "reliable": [True], "composite": [1.0], "band": ["Low"]}
+    )
+    v = health_verdict(health, registry, scores, log)
+    assert secret not in " ".join(v["errors"]) and secret not in summary_markdown(health, v)
+    assert redact(None) == "" and redact(float("nan")) == ""

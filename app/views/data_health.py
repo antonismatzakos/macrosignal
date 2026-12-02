@@ -16,7 +16,7 @@ def render(state: AppState) -> None:
     a, b, c, d = st.columns(4)
     a.metric("Provider", log.get("provider", "unknown"))
     ra = log.get("refreshed_at")
-    b.metric("Last refresh", fmt_utc(ra), help=str(ra or ""))
+    b.metric("Last refresh", fmt_utc(ra, empty="never"), help=str(ra or ""))
     c.metric("Fresh series", f"{int((h['status'] == 'fresh').sum())} / {len(h)}")
     failed = [s for s in log.get("series", []) if s["status"] != "ok"]
     d.metric("Fetch / validation failures", len(failed))
@@ -33,7 +33,7 @@ def render(state: AppState) -> None:
     if log.get("series"):
         rl = pd.DataFrame(log["series"])
         if "message" in rl.columns:  # older logs may hold unredacted request URLs
-            rl["message"] = rl["message"].map(redact)
+            rl["message"] = rl["message"].fillna("").map(redact)
         st.dataframe(rl, hide_index=True, width="stretch")
     st.subheader("Validation")
     v = state.validation or {}

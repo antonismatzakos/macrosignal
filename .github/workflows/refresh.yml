@@ -46,6 +46,9 @@ jobs:
           python -m macrosignal features
           python -m macrosignal score
           python -m macrosignal health --strict   # fails the run (and notifies) if critical data is stale
+      - name: Redact keys from stored metadata
+        if: always()
+        run: python -c "from macrosignal.storage import scrub_meta; scrub_meta()"
       - name: Save data cache
         if: always()
         uses: actions/cache/save@v4
