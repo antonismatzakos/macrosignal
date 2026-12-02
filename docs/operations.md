@@ -7,7 +7,7 @@ How to deploy, run and look after MacroSignal. For the data flow see [architectu
 | Job | Where | When | What it does | Fails when |
 |---|---|---|---|---|
 | CI (`ci.yml`) | GitHub Actions | pushes to `main` and every PR | ruff, pytest (synthetic, no network), synthetic pipeline smoke run, checks `health --strict` rejects synthetic data, builds and starts the Docker image and loads the app modules inside it | lint, a test, the smoke run or the container health check fails |
-| Data refresh (`refresh.yml`) | GitHub Actions | weekdays 13:30 UTC, or by hand | full FRED/ALFRED download from scratch (no state is kept between runs), validation, features, scores, `health --strict`; writes a job summary | `FRED_API_KEY` missing, every series fails, or `health --strict` fails, including when any series the pipeline uses (active indicator inputs or the NBER label) failed to download or validate (see §4) |
+| Data refresh (`refresh.yml`) | GitHub Actions | weekdays 13:30 UTC, or by hand | full FRED/ALFRED download from scratch (no state is kept between runs, and the manual run no longer takes a `full` input), validation, features, scores, `health --strict`; writes a job summary | `FRED_API_KEY` missing, every series fails, or `health --strict` fails, including when any series the pipeline uses (active indicator inputs or the NBER label) failed to download or validate (see §4) |
 | Model retrain (`retrain.yml`) | GitHub Actions | 3rd of each month 06:00 UTC, or by hand | full vintage download, the pre-registered walk-forward backtest and final refit, `health --strict`; writes the acceptance verdict to the job summary (the model artefacts are discarded with the runner) | same as refresh, or the backtest cannot run |
 | Dashboard | Streamlit Community Cloud or Docker | on demand | refreshes its own data when it is older than 12 hours (in vintage mode a full vintage download of a minute or two, inside the first page load after that); re-runs the backtest only when a new month of data arrives or the stored run is missing or out of date | never blocks: if a refresh fails it keeps showing the last stored data and says so on Data health |
 
@@ -84,7 +84,8 @@ Before making the dashboard public or using it commercially:
 - [ ] Moody's permission for any commercial use of the Baa spread. Research item L-2.
 - [ ] Attribution section of the README visible in the app (Methodology page) and kept up to date.
 - [ ] `data/` still git-ignored; no raw data in images or releases.
-- [x] Workflows upload no artifacts and save no Actions cache built from the data (removed before going public). Before switching the repository to public, also delete the artifacts and caches that earlier runs left behind (Actions → each run's Artifacts; Actions → Caches), because they become readable too.
+- [x] Workflows upload no artifacts and save no Actions cache built from the data (only the pip package cache remains).
+- [ ] Before switching the repository to public, delete the artifacts and caches that earlier runs left behind (Actions → each run's Artifacts; Actions → Caches → `macrosignal-data-*`), because they become readable too.
 - [ ] Disclaimer shown on every page (sidebar): research tool, not investment advice, not a probability.
 - [ ] Model card current, and the Overview shows probabilities only if the pre-registered acceptance test passed on real data.
 

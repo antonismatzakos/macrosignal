@@ -80,7 +80,7 @@ false-positive notes; unverified claims are marked.
 
 ## Phase 4 — Production readiness ✅ (2026-12-02)
 
-- Scheduled refresh workflow (data) and separate retrain workflow (models, versioned artefacts). Both ran end to end on GitHub Actions with the real key on 2026-12-02 (about 1.5 minutes each); the retrain reproduced the Phase 3 results exactly.
+- Scheduled refresh workflow (data) and separate retrain workflow (models). Since 2026-12-02 neither uploads data or model artefacts, so the repository can be public. Both ran end to end on GitHub Actions with the real key on 2026-12-02 (about 1.5 minutes each); the retrain reproduced the Phase 3 results exactly.
 - `health --strict` fails a scheduled run when a critical series is stale or missing, the score is unreliable, or the data is synthetic; runs write a job summary (health table, latest score, acceptance verdict).
 - Pinned dependency lock (`requirements.txt` from `requirements.in`), used by CI, Docker and Streamlit Cloud; Dependabot for pip, Actions and Docker.
 - Dockerfile (non-root, `/data` volume, health check), built and started in CI.

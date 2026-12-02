@@ -2,9 +2,9 @@ name: Data refresh
 
 # Data refresh, quality checks, features, scores. No model retraining here: see retrain.yml.
 # Several sources are third-party copyrighted (docs/research.md), so nothing built from them leaves
-# the runner: no commits, no workflow artifacts and no Actions cache (fork pull requests can restore
-# caches from main). Each run downloads from scratch; the job summary and log carry only health
-# metadata and the composite score.
+# the runner: no commits, no workflow artifacts and no Actions cache of data (fork pull requests
+# can restore caches from main; the pip package cache is the only cache). Each run downloads from
+# scratch; the job summary and log carry only health metadata and the composite score.
 
 on:
   schedule:
