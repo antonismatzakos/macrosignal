@@ -82,7 +82,7 @@ def _secrets_to_env() -> None:
 def _pipeline(registry: Registry, settings: Settings, provider) -> None:
     """Refresh and score; re-run the model backtest only when the stored one is missing or out of date.
 
-    Models are otherwise retrained monthly by the retrain workflow, not on every data refresh.
+    In practice that means once per new month of data (or after a failure/code change), not on every refresh.
     """
     refresh(provider, registry)
     feats = build_features(read_observations(), registry, settings)
@@ -101,7 +101,13 @@ def _pipeline(registry: Registry, settings: Settings, provider) -> None:
 
 
 def _now() -> str:
-    return pd.Timestamp.now(tz=None).isoformat(timespec="seconds")
+    return pd.Timestamp.now(tz="UTC").isoformat(timespec="seconds")
+
+
+def _ts(x) -> pd.Timestamp:
+    """Parse a stored run timestamp as UTC (older files wrote naive UTC-container times)."""
+    t = pd.Timestamp(x)
+    return t.tz_localize("UTC") if t.tzinfo is None else t.tz_convert("UTC")
 
 
 def _check_models(scores: pd.DataFrame | None):
@@ -131,15 +137,15 @@ def _current_models(scores: pd.DataFrame | None, refresh_log: dict | None):
     """Model artefacts to show, and a note explaining why they are hidden or how current they are."""
     status = read_meta("backtest_status") or {}
     models, reason = _check_models(scores)
-    if status.get("error") and (models is None or status["at"] > models[0]["protocol"]["trained_at"]):
+    if status.get("error") and (models is None or _ts(status["at"]) > _ts(models[0]["protocol"]["trained_at"])):
         return None, f"The latest model backtest failed ({status['error']}); no model results are shown."
     if models is None:
         return None, reason
     trained = models[0]["protocol"]["trained_at"]
-    if refresh_log and str(refresh_log.get("refreshed_at", "")) > trained:
+    if refresh_log and refresh_log.get("refreshed_at") and _ts(refresh_log["refreshed_at"]) > _ts(trained):
         return models, (
-            f"Models were trained on {trained[:10]} (monthly retrain); the data has been refreshed since, "
-            "so recent revisions are not yet reflected in the model results."
+            f"Models were trained on {trained[:10]}; the data has been refreshed since. The app re-runs the "
+            "backtest when a new month of data arrives, so revisions within the month are not yet reflected."
         )
     return models, ""
 
@@ -147,7 +153,7 @@ def _current_models(scores: pd.DataFrame | None, refresh_log: dict | None):
 def _is_old(log: dict | None) -> bool:
     if not log:
         return True
-    age = pd.Timestamp.now(tz=None) - pd.Timestamp(log["refreshed_at"])
+    age = pd.Timestamp.now(tz="UTC") - _ts(log["refreshed_at"])
     return age > pd.Timedelta(hours=REFRESH_TTL_HOURS)
 
 
@@ -173,7 +179,10 @@ def load_state() -> AppState:
         demo_dir = Path(tempfile.gettempdir()) / "macrosignal_demo"
         os.environ["MACROSIGNAL_DATA_DIR"] = str(demo_dir)
         demo_scores = read_frame("scores", "scores")
-        if demo_scores is None or _check_models(demo_scores)[0] is None:
+        demo_failed = bool(
+            (read_meta("backtest_status") or {}).get("error")
+        )  # don't retry a failing demo on every load
+        if demo_scores is None or (_check_models(demo_scores)[0] is None and not demo_failed):
             _pipeline(registry, settings, SyntheticProvider())
         note = note or "No real data source configured (FRED_API_KEY not set)."
 

@@ -225,8 +225,9 @@ def test_model_versions_are_pruned_and_written_atomically(synthetic_panel, setti
     res = run_backtest(feats, scores, obs, settings, ms)
     models = storage.layer("models")
     for i in range(storage.KEEP_MODEL_VERSIONS + 3):
-        (models / f"old-{i:02d}").mkdir(parents=True, exist_ok=True)
+        (models / f"2000{i:04d}-old").mkdir(parents=True, exist_ok=True)
     storage.save_model_artifacts(res)
-    dirs = [p for p in models.iterdir() if p.is_dir()]
-    assert len(dirs) == storage.KEEP_MODEL_VERSIONS and (models / res.version).is_dir()
+    dirs = sorted(p.name for p in models.iterdir() if p.is_dir())
+    assert len(dirs) == storage.KEEP_MODEL_VERSIONS and res.version in dirs
+    assert "20000000-old" not in dirs and f"2000{storage.KEEP_MODEL_VERSIONS + 2:04d}-old" in dirs
     assert not list(models.rglob("*.tmp"))

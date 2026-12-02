@@ -83,8 +83,10 @@ def save_model_artifacts(result) -> Path:
     """Write a versioned model run to models/<version>/ and point models/latest.json at it."""
     d = layer("models") / result.version
     d.mkdir(parents=True, exist_ok=True)
-    result.predictions.to_parquet(d / "predictions.parquet", index=False)
-    result.explanations.to_parquet(d / "explanations.parquet", index=False)
+    for name, frame in (("predictions", result.predictions), ("explanations", result.explanations)):
+        tmp = d / f"{name}.parquet.tmp"
+        frame.to_parquet(tmp, index=False)
+        tmp.replace(d / f"{name}.parquet")
     _atomic_write(d / "metrics.json", json.dumps(_json_safe(result.metrics), indent=2, default=str, allow_nan=False))
     _atomic_write(layer("models") / "latest.json", json.dumps({"version": result.version}))
     _prune_model_versions(keep=KEEP_MODEL_VERSIONS, current=result.version)
@@ -101,13 +103,12 @@ def _atomic_write(path: Path, text: str) -> None:
 
 
 def _prune_model_versions(keep: int, current: str) -> None:
-    """Keep the newest `keep` model run directories (version ids start with the date)."""
+    """Keep the current run plus the newest `keep - 1` others (version ids start with YYYYMMDD)."""
     import shutil
 
-    dirs = sorted((p for p in layer("models").iterdir() if p.is_dir()), key=lambda p: p.stat().st_mtime)
-    for p in dirs[:-keep]:
-        if p.name != current:
-            shutil.rmtree(p, ignore_errors=True)
+    others = sorted((p for p in layer("models").iterdir() if p.is_dir() and p.name != current), key=lambda p: p.name)
+    for p in others[: max(0, len(others) - (keep - 1))]:
+        shutil.rmtree(p, ignore_errors=True)
 
 
 def load_model_artifacts() -> tuple[dict, pd.DataFrame, pd.DataFrame] | None:
