@@ -17,6 +17,7 @@ import time
 import zlib
 from abc import ABC, abstractmethod
 from collections.abc import Callable
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -42,20 +43,32 @@ class ClientError(ProviderError):
     """4xx responses other than 429: not retried (bad key, unknown series)."""
 
 
-# api_key=..., api_key%3D..., 'api_key': '...', "api_key":"..."
-_SECRET_PARAM = re.compile(r"""(api_key(?:=|%3D|['"]?\s*[:=]\s*['"]?))[^&\s'"%,}]+""", re.IGNORECASE)
+# "api_key" then up to 8 separator characters (=, %3D, %253D, quotes, colons, JSON escapes), then the key
+# (FRED keys are alphanumeric). Only the key itself is replaced; surrounding text is kept.
+_SECRET_PARAM = re.compile(r"(api_key(?:%(?:25)?3D|[^A-Za-z0-9*]){1,8})[A-Za-z0-9]+", re.IGNORECASE)
 
 
 def redact(text: object) -> str:
     """Remove API keys from text that may contain request URLs (exception messages, logs, stored metadata).
 
-    Masks any api_key parameter however it is encoded, and the configured key itself wherever it appears.
+    Masks the value of any api_key parameter however it is encoded, and the configured key itself.
     """
     if text is None or (isinstance(text, float) and text != text):
         return ""
     out = _SECRET_PARAM.sub(r"\1***", str(text))
-    key = os.environ.get("FRED_API_KEY", "")
+    key = os.environ.get("FRED_API_KEY", "").strip()
     return out.replace(key, "***") if len(key) >= 8 else out
+
+
+def redact_obj(obj: Any) -> Any:
+    """Apply `redact` to every string inside a JSON-like structure."""
+    if isinstance(obj, str):
+        return redact(obj)
+    if isinstance(obj, dict):
+        return {k: redact_obj(v) for k, v in obj.items()}
+    if isinstance(obj, list | tuple):
+        return [redact_obj(v) for v in obj]
+    return obj
 
 
 def with_retries(fn: Callable[[], requests.Response], settings: RefreshSettings, what: str) -> requests.Response:

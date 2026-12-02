@@ -159,14 +159,14 @@ def _current_models(scores: pd.DataFrame | None, refresh_log: dict | None):
     models, reason = _check_models(scores)
     trained = _ts_or_none(models[0]["protocol"].get("trained_at")) if models is not None else None
     failed_at = _ts_or_none(status.get("at"))
-    if status.get("error") and (models is None or trained is None or (failed_at is not None and failed_at > trained)):
+    if status.get("error") and (models is None or trained is None or failed_at is None or failed_at > trained):
         return None, f"The latest model backtest failed ({status['error']}); no model results are shown."
     if models is None:
         return None, reason
     refreshed = _ts_or_none((refresh_log or {}).get("refreshed_at"))
     if refreshed is not None and trained is not None and refreshed > trained:
         return models, (
-            f"Models were trained on {trained:%Y-%m-%d}; the data has been refreshed since. The app re-runs the "
+            f"Models were trained on {str(models[0]['protocol']['trained_at'])[:10]}; the data has been refreshed since. The app re-runs the "
             "backtest when a new month of data arrives, so revisions within the month are not yet reflected."
         )
     return models, ""

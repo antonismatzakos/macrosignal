@@ -213,3 +213,28 @@ def test_api_key_never_reaches_refresh_log_health_or_meta(registry, monkeypatch)
     v = health_verdict(health, registry, scores, log)
     assert secret not in " ".join(v["errors"]) and secret not in summary_markdown(health, v)
     assert redact(None) == "" and redact(float("nan")) == ""
+
+
+def test_redaction_handles_encodings_and_keeps_json_valid(monkeypatch):
+    import json
+
+    from macrosignal.ingestion.providers import redact, redact_obj
+    from macrosignal.storage import read_meta, write_meta
+
+    k = "a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6"
+    monkeypatch.delenv("FRED_API_KEY", raising=False)
+    for text in (
+        f"?api_key={k}&x=1",
+        f"api_key%3D{k}",
+        f"api_key%253D{k}",
+        f"{{'api_key': '{k}'}}",
+        f'{{"api_key": "{k}"}}',
+        json.dumps({"m": f'{{"api_key": "{k}"}}'}),
+    ):
+        assert k not in redact(text), text
+    assert redact(f"api_key={k}\nCaused by X") == "api_key=***\nCaused by X"
+    write_meta("t", {"m": f'Invalid URL "https://x/?api_key={k}"', "n": [f"api_key={k}"]})
+    got = read_meta("t")  # must still be valid JSON
+    assert k not in json.dumps(got) and got["m"].endswith('api_key=***"')
+    monkeypatch.setenv("FRED_API_KEY", k + "\n")  # pasted secrets often carry whitespace
+    assert redact_obj({"a": f"raw {k}"}) == {"a": "raw ***"}
