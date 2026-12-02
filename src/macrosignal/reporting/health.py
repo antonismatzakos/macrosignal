@@ -5,6 +5,7 @@ from __future__ import annotations
 import pandas as pd
 
 from macrosignal.config import Registry, Settings
+from macrosignal.ingestion.providers import redact
 
 
 def series_health(
@@ -78,7 +79,8 @@ def health_verdict(
     errors, warnings = [], []
     for s in (refresh_log or {}).get("series", []):
         if s.get("status") != "ok":
-            msg = f"{s['series_id']}: last refresh {s.get('status')} ({s.get('message') or 'no message'})"
+            note = redact(s.get("message") or "no message")
+            msg = f"{s['series_id']}: last refresh {s.get('status')} ({note})"
             (errors if s["series_id"] in required else warnings).append(msg)
     for r in health.itertuples(index=False):
         if r.status == "missing":

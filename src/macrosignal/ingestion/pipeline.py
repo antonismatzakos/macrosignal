@@ -18,6 +18,7 @@ from macrosignal.ingestion.providers import (
     Provider,
     ProviderError,
     SyntheticProvider,
+    redact,
 )
 from macrosignal.logging_utils import get_logger, log
 from macrosignal.storage import observations_path, read_raw, write_meta, write_raw
@@ -79,8 +80,8 @@ def refresh(
         try:
             new = provider.fetch(sid, cfg, since=since)
         except (ProviderError, OSError, ValueError) as exc:
-            log(logger, 40, "fetch failed; keeping previous data", series=sid, error=str(exc))
-            results.append(SeriesResult(sid, "failed", len(existing), 0, str(exc)))
+            log(logger, 40, "fetch failed; keeping previous data", series=sid, error=redact(exc))
+            results.append(SeriesResult(sid, "failed", len(existing), 0, redact(exc)))
             continue
         merged = merge_incremental(existing if same_kind else existing.iloc[0:0], new, since)
         rep = validate_observations(merged, sid)

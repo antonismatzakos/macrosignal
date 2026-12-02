@@ -32,7 +32,8 @@ def render(state: AppState) -> None:
             "[FRED Terms of Use](https://fred.stlouisfed.org/legal/) and to each original owner's terms. "
             "Licence status as shown on FRED. Copyrighted series are displayed here with citation; permission for "
             "public display is still being confirmed with their owners (see the public-release checklist in "
-            "docs/operations.md). Raw data is not published for download."
+            "docs/operations.md). The repository and its workflows never publish raw data, but tables and charts "
+            "here can be exported by viewers, so a public deployment counts as display."
         )
         rows = [
             {"Series": sid, "Source": c.source, "Licence (FRED badge)": c.licence, "Frequency": c.frequency}

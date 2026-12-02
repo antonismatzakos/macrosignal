@@ -106,7 +106,12 @@ def _now() -> str:
 
 def fmt_utc(x) -> str:
     """Display a stored run timestamp consistently on every page."""
-    return _ts(x).strftime("%d %b %Y %H:%M UTC") if x else "unknown"
+    if not x:
+        return "unknown"
+    try:
+        return _ts(x).strftime("%d %b %Y %H:%M UTC")
+    except (ValueError, TypeError):
+        return str(x)
 
 
 def _ts(x) -> pd.Timestamp:

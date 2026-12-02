@@ -161,3 +161,22 @@ def test_incremental_merge_replaces_revision_window_only():
     new = make_obs("X", pd.date_range("2020-04-01", periods=4, freq="MS"), [40, 50, 60, 70])
     m = merge_incremental(old, new, pd.Timestamp("2020-04-01"))
     assert list(m["value"]) == [1, 2, 3, 40, 50, 60, 70]
+
+
+def test_provider_errors_never_contain_the_api_key():
+    import requests
+
+    from macrosignal.config import load_settings
+    from macrosignal.ingestion.providers import ProviderError, redact, with_retries
+
+    secret = "0123456789abcdef0123456789abcdef"
+    url = f"https://api.stlouisfed.org/fred/series/observations?series_id=BAA&api_key={secret}&file_type=json"
+
+    def boom():
+        raise requests.ConnectionError(f"Max retries exceeded with url: {url}")
+
+    rs = load_settings().refresh.model_copy(update={"max_retries": 1, "backoff_seconds": 0})
+    with pytest.raises(ProviderError) as e:
+        with_retries(boom, rs, "fred_api:BAA")
+    assert secret not in str(e.value) and "api_key=***" in str(e.value)
+    assert secret not in redact(f"API_KEY={secret}")

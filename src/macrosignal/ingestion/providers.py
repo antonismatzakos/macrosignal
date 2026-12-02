@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import io
+import re
 import time
 import zlib
 from abc import ABC, abstractmethod
@@ -40,6 +41,14 @@ class ClientError(ProviderError):
     """4xx responses other than 429: not retried (bad key, unknown series)."""
 
 
+_SECRET_PARAM = re.compile(r"(api_key=)[^&\s'\"]+", re.IGNORECASE)
+
+
+def redact(text: object) -> str:
+    """Remove API keys from text that may contain request URLs (exception messages, logs)."""
+    return _SECRET_PARAM.sub(r"\1***", str(text))
+
+
 def with_retries(fn: Callable[[], requests.Response], settings: RefreshSettings, what: str) -> requests.Response:
     """Call `fn` with exponential backoff on network errors and 429/5xx responses."""
     last: Exception | None = None
@@ -53,11 +62,11 @@ def with_retries(fn: Callable[[], requests.Response], settings: RefreshSettings,
             return resp
         except (requests.RequestException, ProviderError) as exc:
             last = exc
-            log(logger, 30, "request failed", what=what, attempt=attempt, error=str(exc))
+            log(logger, 30, "request failed", what=what, attempt=attempt, error=redact(exc))
             if isinstance(exc, ClientError) or attempt == settings.max_retries:
                 break
             time.sleep(settings.backoff_seconds * 2 ** (attempt - 1))
-    raise ProviderError(f"{what}: {last}")
+    raise ProviderError(redact(f"{what}: {last}")) from None
 
 
 def _frame(

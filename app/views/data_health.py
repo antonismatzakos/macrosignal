@@ -5,6 +5,8 @@ import streamlit as st
 from state import AppState, fmt_utc
 from ui import setup_page
 
+from macrosignal.ingestion.providers import redact
+
 
 def render(state: AppState) -> None:
     setup_page(state)
@@ -14,7 +16,7 @@ def render(state: AppState) -> None:
     a, b, c, d = st.columns(4)
     a.metric("Provider", log.get("provider", "unknown"))
     ra = log.get("refreshed_at")
-    b.metric("Last refresh", fmt_utc(ra) if ra else "never", help=str(ra or ""))
+    b.metric("Last refresh", fmt_utc(ra), help=str(ra or ""))
     c.metric("Fresh series", f"{int((h['status'] == 'fresh').sum())} / {len(h)}")
     failed = [s for s in log.get("series", []) if s["status"] != "ok"]
     d.metric("Fetch / validation failures", len(failed))
@@ -29,7 +31,10 @@ def render(state: AppState) -> None:
 
     st.subheader("Last refresh per series")
     if log.get("series"):
-        st.dataframe(pd.DataFrame(log["series"]), hide_index=True, width="stretch")
+        rl = pd.DataFrame(log["series"])
+        if "message" in rl.columns:  # older logs may hold unredacted request URLs
+            rl["message"] = rl["message"].map(redact)
+        st.dataframe(rl, hide_index=True, width="stretch")
     st.subheader("Validation")
     v = state.validation or {}
     if v.get("series"):

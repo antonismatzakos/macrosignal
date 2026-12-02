@@ -7,7 +7,7 @@ How to deploy, run and look after MacroSignal. For the data flow see [architectu
 | Job | Where | When | What it does | Fails when |
 |---|---|---|---|---|
 | CI (`ci.yml`) | GitHub Actions | every push and PR | ruff, pytest (synthetic, no network), synthetic pipeline smoke run, checks `health --strict` rejects synthetic data, builds and starts the Docker image and loads the app modules inside it | lint, a test, the smoke run or the container health check fails |
-| Data refresh (`refresh.yml`) | GitHub Actions | weekdays 13:30 UTC, or by hand | FRED/ALFRED download (full vintage history in vintage mode, incremental otherwise), validation, features, scores, `health --strict`; writes a job summary | `FRED_API_KEY` missing, every series fails, or `health --strict` fails, including when any series the score uses failed to download or validate (see §4) |
+| Data refresh (`refresh.yml`) | GitHub Actions | weekdays 13:30 UTC, or by hand | FRED/ALFRED download (full vintage history in vintage mode, incremental otherwise), validation, features, scores, `health --strict`; writes a job summary | `FRED_API_KEY` missing, every series fails, or `health --strict` fails, including when any series the pipeline uses (active indicator inputs or the NBER label) failed to download or validate (see §4) |
 | Model retrain (`retrain.yml`) | GitHub Actions | 3rd of each month 06:00 UTC, or by hand | full vintage download, the pre-registered walk-forward backtest and final refit, `health --strict`; uploads versioned model artefacts (90 days) and writes the acceptance verdict to the job summary | same as refresh, or the backtest cannot run |
 | Dashboard | Streamlit Community Cloud or Docker | on demand | refreshes its own data when it is older than 12 hours (in vintage mode a full vintage download of a minute or two, inside the first page load after that); re-runs the backtest only when a new month of data arrives or the stored run is missing or out of date | never blocks: if a refresh fails it keeps showing the last stored data and says so on Data health |
 
@@ -61,7 +61,7 @@ The image runs as a non-root user, keeps data on the `/data` volume and has a he
 
 Other stale series only produce warnings. Staleness limits are in `config/settings.yaml` (daily 10, weekly 21, monthly 75, quarterly 150 days since the latest observation became available).
 
-A failed scheduled run makes GitHub email **only the user who last changed that workflow's cron schedule** (or who created the workflow), provided their notification settings allow it. Repository watchers are not emailed. If more people need to know, add a notification step that runs on `failure()` (for example a Slack or email action with its own secret). Each run's **Summary** tab shows the health table, the latest composite and, for the retrain, the acceptance verdict.
+A failed scheduled run makes GitHub email **only the user who last changed that workflow's cron schedule** (or who created it, or who last re-enabled it after an automatic pause), provided their notification settings allow it. Repository watchers are not emailed. If more people need to know, add a notification step that runs on `failure()` (for example a Slack or email action with its own secret). Each run's **Summary** tab shows the health table, the latest composite and, for the retrain, the acceptance verdict.
 
 ## 5. Runbook
 
