@@ -86,7 +86,7 @@ def test_open_refresh_neither_fetches_nor_publishes_restricted_files(monkeypatch
     assert {r.series_id for r in res} == set(reg.active_raw_series)
     obs = read_observations()
     assert not RESTRICTED & set(obs["series_id"].unique())
-    assert {"HQMCB10YR", "CPF3M", "DGS10", "USREC"} <= set(obs["series_id"].unique())
+    assert {"HQMCB10YRP", "CPF3M", "DGS10", "USREC"} <= set(obs["series_id"].unique())
 
 
 def test_realised_vol_matches_hand_computation():
@@ -140,3 +140,14 @@ def test_scores_record_the_data_mode(registry, settings):
     f = build_features(obs, registry, settings, pd.DatetimeIndex([pd.Timestamp("2000-12-31")]))
     scores, _ = score_panel(f, registry, settings)
     assert scores["data_mode"].tolist() == ["open"]
+
+
+def test_cli_refuses_to_mix_modes(monkeypatch, capsys):
+    from macrosignal import cli
+
+    end = pd.Timestamp("2005-12-31")
+    monkeypatch.setenv("MACROSIGNAL_RESTRICTED_SOURCES", "1")
+    refresh(SyntheticProvider(end=end), load_registry())
+    monkeypatch.delenv("MACROSIGNAL_RESTRICTED_SOURCES")
+    assert cli.cmd_features() == 2
+    assert "restricted mode" in capsys.readouterr().err

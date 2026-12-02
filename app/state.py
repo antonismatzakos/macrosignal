@@ -198,21 +198,25 @@ def load_state() -> AppState:
     registry, settings = load_registry(), load_settings()
     note = ""
     log = read_meta("refresh_log")
+    mismatch = ""
     stored = read_frame("scores", "scores")
     have_real = stored is not None and log is not None and not log.get("is_synthetic", True)
     provider = make_provider(settings)
     if have_real and _scores_mode(stored) != registry.mode:
         # scores built in the other mode (e.g. with restricted sources) must be rebuilt, never shown
         have_real = False
-        if provider is not None:
-            note = f"Stored data was built in {_scores_mode(stored)} mode; rebuilding in {registry.mode} mode."
+        mismatch = f"Stored data was built in {_scores_mode(stored)} mode and is hidden in {registry.mode} mode."
 
     if provider is not None and (not have_real or _is_old(log)):
         try:
             _pipeline(registry, settings, provider)
             have_real = True
+            if mismatch:
+                note = f"{mismatch} It was rebuilt in {registry.mode} mode."
         except Exception as exc:  # provider outage: fall back to whatever exists
-            note = f"Refresh failed ({type(exc).__name__}); showing previously stored data if any."
+            note = f"Refresh failed ({type(exc).__name__}); " + (
+                f"{mismatch} Showing demo data instead." if mismatch else "showing previously stored data if any."
+            )
 
     synthetic = not have_real
     if synthetic:
@@ -226,7 +230,7 @@ def load_state() -> AppState:
         demo_mode_ok = demo_scores is not None and _scores_mode(demo_scores) == registry.mode
         if demo_scores is None or not demo_mode_ok or (_check_models(demo_scores)[0] is None and not demo_failed):
             _pipeline(registry, settings, SyntheticProvider())
-        note = note or "No real data source configured (FRED_API_KEY not set)."
+        note = note or " ".join(x for x in (mismatch, "No real data source configured (FRED_API_KEY not set).") if x)
 
     obs = read_observations()
     scores = read_frame("scores", "scores")

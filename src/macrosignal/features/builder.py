@@ -122,7 +122,7 @@ def build_features(
     for asof in asof_dates:
         for iid, ind in registry.active_indicators.items():
             snap = indicator_snapshot(iid, ind, registry, store, asof)
-            rows.append(features_from_snapshot(snap, ind, settings))
+            rows.append({**features_from_snapshot(snap, ind, settings), "data_mode": registry.mode})
     return pd.DataFrame(rows)
 
 

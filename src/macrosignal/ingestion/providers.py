@@ -266,7 +266,7 @@ _SYNTH_PARAMS: dict[str, tuple[float, float, float]] = {
     "DRTSCILM": (5.0, 4.0, 25.0),
     "SAHMREALTIME": (0.1, 0.03, 0.9),
     "VIXCLS": (19.0, 2.0, 12.0),
-    "HQMCB10YR": (6.5, 0.15, 0.5),
+    "HQMCB10YRP": (6.5, 0.15, 0.5),
     "CPF3M": (4.7, 0.15, -0.8),
     "DGS10": (5.5, 0.15, -0.5),
     "USREC": (0.0, 0.0, 0.0),
@@ -335,7 +335,11 @@ class SyntheticProvider(Provider):
         elif cfg.frequency in ("W", "D"):
             freq = "W-FRI" if cfg.frequency == "W" else "B"
             idx = pd.date_range(m.index[0], self.end, freq=freq)
-            m = m.reindex(idx, method="ffill")
+            if series_id in _SYNTH_DAILY_NOISE:
+                # interpolate between month starts so month-to-month level steps are not one big daily change
+                m = m.reindex(m.index.union(idx)).interpolate(method="time").reindex(idx)
+            else:
+                m = m.reindex(idx, method="ffill")
             if series_id in _SYNTH_DAILY_NOISE:
                 # day-to-day moves (larger in stress) so realised-volatility indicators have something to measure
                 rng = np.random.default_rng(zlib.crc32(series_id.encode()) + self.seed + 1)

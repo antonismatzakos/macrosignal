@@ -26,6 +26,26 @@ from macrosignal.scoring.composite import score_panel
 from macrosignal.storage import read_frame, read_meta, read_observations, scrub_meta, write_frame, write_meta
 
 
+def _mode_mismatch(stored_mode: str | None, what: str, registry) -> bool:
+    """True (and an error message) when stored data was built in the other data mode."""
+    mode = stored_mode or "restricted"  # data built before the open-data change used restricted sources
+    if mode != registry.mode:
+        print(
+            f"{what} were built in {mode} mode but MACROSIGNAL_RESTRICTED_SOURCES selects {registry.mode} mode; "
+            "run refresh (and features) again in this mode.",
+            file=sys.stderr,
+        )
+        return True
+    return False
+
+
+def _frame_mode(df) -> str | None:
+    if df is None or "data_mode" not in df.columns or df.empty:
+        return None
+    modes = set(df["data_mode"].dropna().unique())
+    return modes.pop() if len(modes) == 1 else "mixed"
+
+
 def cmd_refresh(full: bool, synthetic: bool) -> int:
     reg, st = load_registry(), load_settings()
     provider = SyntheticProvider() if synthetic else make_provider(st)
@@ -49,6 +69,8 @@ def cmd_features() -> int:
     if obs.empty:
         print("No processed observations; run refresh first.", file=sys.stderr)
         return 2
+    if _mode_mismatch((read_meta("refresh_log") or {}).get("data_mode"), "Processed observations", reg):
+        return 2
     feats = build_features(obs, reg, st)
     write_frame(feats, "features", "features")
     print(f"features: {len(feats)} rows, {feats['asof'].nunique()} as-of dates")
@@ -60,6 +82,8 @@ def cmd_score() -> int:
     feats = read_frame("features", "features")
     if feats is None:
         print("No features; run features first.", file=sys.stderr)
+        return 2
+    if _mode_mismatch(_frame_mode(feats), "Features", reg):
         return 2
     scores, contribs = score_panel(feats, reg, st)
     write_frame(scores, "scores", "scores")
@@ -82,6 +106,11 @@ def cmd_backtest() -> int:
     feats = read_frame("features", "features")
     if feats is None:
         print("No features; run features first.", file=sys.stderr)
+        return 2
+    reg = load_registry()
+    if _mode_mismatch(_frame_mode(feats), "Features", reg) or _mode_mismatch(
+        _frame_mode(read_frame("scores", "scores")), "Scores", reg
+    ):
         return 2
     try:
         res = run_backtest(

@@ -276,7 +276,7 @@ Checked on each FRED series page on 2026-12-02: every series below carries the b
 
 | Substitute | Series | Coverage | Replaces | What it captures, and what it misses |
 |---|---|---|---|---|
-| `CORP_SPREAD` | `HQMCB10YR` (U.S. Treasury, HQM Corporate Bond Yield Curve, 10-year par yield) minus `GS10` | 1984-01 → 2026-10, monthly | Moody's Baa – 10y | Yield premium on high-quality (A to AAA) corporate bonds, so the default-risk premium is smaller and less cyclical than Baa. The October value appeared on ALFRED between 20 Oct and 5 Nov, so the lag rule uses 21 days after month end. |
+| `CORP_SPREAD` | `HQMCB10YRP` (U.S. Treasury, HQM Corporate Bond Yield Curve, 10-year par yield) minus `GS10` | 1984-01 → 2026-10, monthly | Moody's Baa – 10y | Yield premium on high-quality (A to AAA) corporate bonds, so the default-risk premium is smaller and less cyclical than Baa. The October value appeared on ALFRED between 20 Oct and 5 Nov, so the lag rule uses 21 days after month end. |
 | `FUNDING_SPREAD` | `CPF3M` (Board of Governors, 3-month AA financial commercial paper) minus `TB3MS` | 1997-01 → 2026-11, monthly | part of NFCI / STLFSI4 (funding markets) | Short-term funding stress of financial firms (2007–08, March 2020). Too short for the recession models. |
 | `TSY_VOL` | `DGS10` (H.15, daily 10-year constant-maturity yield): standard deviation of daily changes within each calendar month, in bp, at least 10 trading days | 1962-01 → present | VIX and STLFSI4 (volatility component) | Realised bond-market volatility. It is not equity volatility: it rises in rate shocks and flights to safety, and less in equity-led selloffs. No public-domain equity index long enough exists (§3.6). |
 

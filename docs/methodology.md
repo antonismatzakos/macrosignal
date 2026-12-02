@@ -49,7 +49,7 @@ For each indicator the system computes the level, 1/3/6/12-month changes, YoY % 
 3. Category score = weighted mean of usable indicator risks. Composite = weighted mean of categories (equal weights by default).
 4. Contributions are exact: the indicator contributions sum to the composite.
 
-**Reliability.** The score is flagged *unreliable* if fewer than 4 of the 5 categories have usable data, if usable indicator weight is below 70%, or if a critical indicator (yield curve, Sahm, and the HQM corporate spread; in restricted mode the Baa spread and NFCI instead) is missing, stale, or lacks enough history.
+**Reliability.** The score is flagged *unreliable* if fewer than 4 of the 5 categories have usable data, if usable indicator weight is below 70%, or if a critical indicator (yield curve, Sahm, and the HQM corporate spread; in restricted mode the Baa spread and NFCI instead) is missing, stale, or lacks enough history. In open-data mode the HQM spread starts in 1984 and needs 60 months of history, so **every composite before 1989 is flagged unreliable** (in restricted mode the Baa spread is available from 1919). The early composite values are still computed and shown, from the remaining indicators.
 
 **Bands** (Low < 20, Moderate < 40, Elevated < 60, High < 80, Severe ≤ 100) are provisional **display conventions**. They are not calibrated, and the score is **not a probability**.
 

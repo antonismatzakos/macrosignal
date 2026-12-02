@@ -71,7 +71,7 @@ The data comes from **FRED®, Federal Reserve Bank of St. Louis**, and the origi
 | Source | Series | FRED licence badge | Used |
 |---|---|---|---|
 | Board of Governors (H.15, G.17, SLOOS, Commercial Paper) | GS10, DGS10, TB3MS, FEDFUNDS, INDPRO, DRTSCILM, CPF3M | Public Domain: Citation Requested | always |
-| U.S. Department of the Treasury (HQM Corporate Bond Yield Curve) | HQMCB10YR | Public Domain: Citation Requested | always |
+| U.S. Department of the Treasury (HQM Corporate Bond Yield Curve) | HQMCB10YRP | Public Domain: Citation Requested | always |
 | BLS, U.S. ETA, Census/HUD | CPILFESL, PAYEMS, ICSA, PERMIT | Public Domain: Citation Requested | always |
 | Claudia Sahm | SAHMREALTIME | Public Domain: Citation Requested | always |
 | NBER, via the Federal Reserve Bank of St. Louis | USREC | Copyrighted: Citation Required | always, with citation below |

@@ -114,6 +114,8 @@ Goal: the public deployment uses only public-domain series. The series whose FRE
 - **Recession models.** Same protocol, choices and acceptance test as Phase 3, with the features that use restricted series removed (`BAA_SPREAD.signal`, `BAA_SPREAD.change_6m`, `NFCI.signal`). The open substitutes are **not** added to the models: they start in 1984 or later, and the Phase 3 rule keeps only features with history back to about 1971 so the 1970s and 1980s recessions can be learned from.
 - **Comparison reported.** Both modes run on the same data download and code: (1) Phase 3 metrics for both feature sets; (2) the composite score's descriptive check at the a-priori threshold of 40 (recessions preceded by a crossing within 24 months, false-alarm months) and the band table; (3) correlation of the open and restricted composite and systemic stress scores. All differences are reported, whichever direction they go.
 
+**Deviation from the pre-registration (2026-12-02, found by the second code review, before the PR merged).** The protocol named `HQMCB10YR`, which is the HQM 10-year *spot* rate. `GS10` is a *par* yield, so spot minus par adds a term that moves with the slope of the Treasury curve, not with credit risk. The intended measure (research §3.6b says "10-year par yield") is `HQMCB10YRP`, the HQM par yield, same source, licence and coverage. The code now uses `HQMCB10YRP`. Results for both are reported below; nothing else changed.
+
 ### Phase 5 results (2026-12-02; details in docs/model_card.md, "Open-data mode")
 
 - Restricted mode reproduced the Phase 3 vintage results exactly (6m AUC 0.79 / BSS −0.79; 12m AUC 0.83 / BSS −0.46).

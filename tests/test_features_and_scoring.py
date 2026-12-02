@@ -177,7 +177,7 @@ def test_health_gate_ignores_series_of_disabled_indicators(registry):
             "categories": {k: v.model_copy(update={"enabled": k != "credit"}) for k, v in registry.categories.items()}
         }
     )
-    assert "HQMCB10YR" not in critical_series(off) and "CPF3M" not in required_series(off)
+    assert "HQMCB10YRP" not in critical_series(off) and "CPF3M" not in required_series(off)
     health = pd.DataFrame(
         [{"series_id": "CPF3M", "status": "missing", "synthetic": False}, {"series_id": "USREC", "status": "fresh"}]
     )
@@ -192,11 +192,11 @@ def test_health_gate_ignores_series_of_disabled_indicators(registry):
 def test_health_gate_fails_on_refresh_failure_of_used_series(registry):
     from macrosignal.reporting.health import health_verdict
 
-    health = pd.DataFrame([{"series_id": "HQMCB10YR", "status": "fresh", "synthetic": False}])
+    health = pd.DataFrame([{"series_id": "HQMCB10YRP", "status": "fresh", "synthetic": False}])
     scores = pd.DataFrame(
         {"asof": pd.to_datetime(["2026-11-30"]), "reliable": [True], "composite": [10.0], "band": ["Low"]}
     )
-    log = {"series": [{"series_id": "HQMCB10YR", "status": "failed", "message": "HTTP 400"}]}
+    log = {"series": [{"series_id": "HQMCB10YRP", "status": "failed", "message": "HTTP 400"}]}
     v = health_verdict(health, registry, scores, log)
     assert not v["ok"] and "HTTP 400" in v["errors"][0]
     log["series"][0]["status"] = "ok"
@@ -209,7 +209,7 @@ def test_summary_markdown_blanks_missing_values(registry):
     health = pd.DataFrame(
         [
             {
-                "series_id": "HQMCB10YR",
+                "series_id": "HQMCB10YRP",
                 "status": "stale",
                 "age_days": 25.0,
                 "max_age_days": 21.0,
