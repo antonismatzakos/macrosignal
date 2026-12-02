@@ -99,6 +99,21 @@ false-positive notes; unverified claims are marked.
 - A full point-in-time rebuild takes about 50 seconds. Fine for batch, but slow for the first load on Streamlit Cloud.
 - With ALFRED vintages (2026-12-02), the same descriptive check gives the same 7 of 8 recessions flagged, COVID-19 still missed, and **51** false-alarm months instead of 40. Revised data made the score look somewhat better than it would have been in real time.
 
+## Phase 5 — Open-data default (2026-12-02)
+
+Goal: the public deployment uses only public-domain series. The series whose FRED badge is "Copyrighted" and whose owners have not granted display permission (Moody's `BAA`, Chicago Fed `NFCI`, St. Louis Fed `STLFSI4`, Cboe `VIXCLS`) become an opt-in local source, off by default (`MACROSIGNAL_RESTRICTED_SOURCES=1` turns them on). `USREC` stays: it only requires citing NBER and the St. Louis Fed.
+
+### Pre-registered substitution protocol (written 2026-12-02, before any substitute was computed or any result was seen)
+
+- **Substitutes (all "Public Domain: Citation Requested" on FRED, checked 2026-12-02).** Parameters are fixed here and will not be changed after seeing results.
+  - `CORP_SPREAD` = Treasury HQM 10-year corporate bond yield (`HQMCB10YR`, monthly, 1984–) minus `GS10`. Replaces `BAA_SPREAD` (credit, critical).
+  - `FUNDING_SPREAD` = 3-month AA financial commercial paper (`CPF3M`, monthly, 1997–) minus `TB3MS`. Short-term funding stress, credit category.
+  - `TSY_VOL` = standard deviation of daily changes in the 10-year Treasury yield (`DGS10`, 1962–) within each calendar month, in basis points, at least 10 trading days. Replaces `VIX` and `STLFSI4` in the market category.
+  - `NFCI` has no single open replacement; its role in the systemic stress score is taken by the three series above.
+  - Systemic stress score (open) = mean risk of `CORP_SPREAD`, `FUNDING_SPREAD`, `TSY_VOL`; the restricted mode keeps `NFCI`, `STLFSI4`, `BAA_SPREAD`, `VIX`.
+- **Recession models.** Same protocol, choices and acceptance test as Phase 3, with the features that use restricted series removed (`BAA_SPREAD.signal`, `BAA_SPREAD.change_6m`, `NFCI.signal`). The open substitutes are **not** added to the models: they start in 1984 or later, and the Phase 3 rule keeps only features with history back to about 1971 so the 1970s and 1980s recessions can be learned from.
+- **Comparison reported.** Both modes run on the same data download and code: (1) Phase 3 metrics for both feature sets; (2) the composite score's descriptive check at the a-priori threshold of 40 (recessions preceded by a crossing within 24 months, false-alarm months) and the band table; (3) correlation of the open and restricted composite and systemic stress scores. All differences are reported, whichever direction they go.
+
 ## Open blockers
 
 | ID | Blocker | Owner |
