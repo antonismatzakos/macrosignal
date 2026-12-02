@@ -44,7 +44,7 @@ false-positive notes; unverified claims are marked.
 | Dashboard | Overview, Indicators, Backtesting (Phase 3 placeholder + descriptive history), Explainability (contributions), Methodology, Data health; dark theme, Plotly, NBER shading. |
 | Tests + CI | PyTest suite on synthetic fixtures; GitHub Actions test workflow. |
 
-## Phase 3 — Quantitative validation ⬜
+## Phase 3 — Quantitative validation 🟡
 
 - Recession-onset target (6m, 12m), excluding in-recession months, label availability using NBER announcement dates.
 - Expanding-window walk-forward with purge gap = horizon; model selection period vs final evaluation period (proposed: select ≤ 1999, evaluate 2000–present; to be fixed before any results are viewed).
@@ -53,6 +53,19 @@ false-positive notes; unverified claims are marked.
 - Metrics: precision, recall, ROC-AUC, PR-AUC, Brier, calibration, false alarms, missed events, lead time, event-level detection; bootstrap-free honest reporting of the ~6 independent recessions.
 - Validate or revise risk bands against historical score distribution.
 - ✅ ALFRED vintage ingestion (done 2026-12-02 with the API key; see research D-1/D-2).
+
+### Pre-registered protocol (written 2026-12-02, before any model was fitted or any result was seen)
+
+- **Target.** `onset_h(t) = 1` if an NBER recession starts in months t+1 … t+h. Rows where month t is itself in recession are excluded. The truth used for scoring is the latest NBER chronology.
+- **Label availability.** At refit date T, a training row t may be used only if t + h + 12 months ≤ T. A positive row may be used earlier, once its peak has been announced (the announcement dates are in `config/settings.yaml`). Peaks before 1980 are assumed to have been announced 12 months after the fact. The h-month gap also serves as the purge for overlapping horizons.
+- **Features.** Only indicators with history back to about 1971 are used, so that the 1970s and 1980s events can be learned from. These are the yield curve (level and months inverted in the last 24), the real fed funds rate, the Baa spread (level and 6-month change), NFCI, Sahm, claims, payrolls, industrial production and permits. VIX, STLFSI4 and SLOOS start too late and are left out of the models. All features are point-in-time values taken from the feature panel.
+- **Walk-forward.** Expanding window, refit every January, predictions for each month-end. The selection period has forecast dates 1985-01 to 1999-12. The final test period runs from 2000-01 to the last date whose outcome is known. Nothing in the final period is used for any choice.
+- **Choices made on the selection period only.**
+  - The logistic L2 strength C, from {0.01, 0.1, 1}, chosen by Brier score.
+  - The alarm threshold for each model, set to maximise F1 on selection-period predictions.
+  - Whether LightGBM is admitted: only if its selection-period Brier beats the selected logistic model.
+- **No class reweighting.** Probabilities are kept unweighted so they stay interpretable. There is no post-hoc recalibration either: too few events.
+- **Acceptance for showing a probability on the Overview, labelled "experimental".** The selected model must have, on the final test period, Brier skill > 0 against the event-rate baseline AND detect at least 2 of the 3 final-period recessions (2001, 2008, 2020) within its horizon. Otherwise the app stays monitoring-only.
 
 ## Phase 4 — Production readiness ⬜
 
