@@ -187,3 +187,17 @@ def test_health_gate_ignores_series_of_disabled_indicators(registry):
     v = health_verdict(health, off, scores)
     assert v["ok"] and any("NFCI" in w for w in v["warnings"])
     assert not health_verdict(health, registry, scores)["ok"]
+
+
+def test_health_gate_fails_on_refresh_failure_of_used_series(registry):
+    from macrosignal.reporting.health import health_verdict
+
+    health = pd.DataFrame([{"series_id": "BAA", "status": "fresh", "synthetic": False}])
+    scores = pd.DataFrame(
+        {"asof": pd.to_datetime(["2026-11-30"]), "reliable": [True], "composite": [10.0], "band": ["Low"]}
+    )
+    log = {"series": [{"series_id": "BAA", "status": "failed", "message": "HTTP 400"}]}
+    v = health_verdict(health, registry, scores, log)
+    assert not v["ok"] and "HTTP 400" in v["errors"][0]
+    log["series"][0]["status"] = "ok"
+    assert health_verdict(health, registry, scores, log)["ok"]

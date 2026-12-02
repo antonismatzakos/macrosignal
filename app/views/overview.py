@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
-from state import AppState
+from state import AppState, fmt_utc
 from ui import (
     BAND_STYLE,
     CATEGORY_COLOR,
@@ -134,7 +134,7 @@ def render(state: AppState) -> None:
     n_stale = int((h["status"] != "fresh").sum())
     log = state.refresh_log or {}
     st.markdown(
-        f"Last refresh: **{log.get('refreshed_at', 'unknown')}** via `{log.get('provider', '?')}` · "
+        f"Last refresh: **{fmt_utc(log.get('refreshed_at'))}** via `{log.get('provider', '?')}` · "
         f"{len(h) - n_stale}/{len(h)} source series fresh · "
         f"indicator coverage {latest['weight_coverage']:.0%} · "
         f"vintages: {'yes' if log.get('vintages') else 'no (revised data + assumed release lags)'}"

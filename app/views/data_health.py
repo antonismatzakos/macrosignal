@@ -2,13 +2,8 @@ from __future__ import annotations
 
 import pandas as pd
 import streamlit as st
-from state import AppState
+from state import AppState, fmt_utc
 from ui import setup_page
-
-
-def _utc(x) -> pd.Timestamp:
-    t = pd.Timestamp(x)
-    return t.tz_localize("UTC") if t.tzinfo is None else t.tz_convert("UTC")
 
 
 def render(state: AppState) -> None:
@@ -19,7 +14,7 @@ def render(state: AppState) -> None:
     a, b, c, d = st.columns(4)
     a.metric("Provider", log.get("provider", "unknown"))
     ra = log.get("refreshed_at")
-    b.metric("Last refresh", _utc(ra).strftime("%d %b %Y %H:%M UTC") if ra else "never", help=str(ra or ""))
+    b.metric("Last refresh", fmt_utc(ra) if ra else "never", help=str(ra or ""))
     c.metric("Fresh series", f"{int((h['status'] == 'fresh').sum())} / {len(h)}")
     failed = [s for s in log.get("series", []) if s["status"] != "ok"]
     d.metric("Fetch / validation failures", len(failed))

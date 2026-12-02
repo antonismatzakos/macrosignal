@@ -65,14 +65,21 @@ def required_series(registry: Registry) -> set[str]:
     return used | {sid for sid, c in registry.raw_series.items() if c.label}
 
 
-def health_verdict(health: pd.DataFrame, registry: Registry, scores: pd.DataFrame | None) -> dict:
+def health_verdict(
+    health: pd.DataFrame, registry: Registry, scores: pd.DataFrame | None, refresh_log: dict | None = None
+) -> dict:
     """Pass/fail for unattended runs.
 
-    Fails when a series feeding a critical indicator is stale or missing, any series is missing, the
-    latest composite is flagged unreliable, or the data is synthetic. Other stale series only warn.
+    Fails when a series feeding an active critical indicator is stale or missing, a series the pipeline
+    uses (active indicator input or label) is missing or failed to download/validate in the last refresh,
+    the latest composite is flagged unreliable, or the data is synthetic. Anything else only warns.
     """
     crit, required = critical_series(registry), required_series(registry)
     errors, warnings = [], []
+    for s in (refresh_log or {}).get("series", []):
+        if s.get("status") != "ok":
+            msg = f"{s['series_id']}: last refresh {s.get('status')} ({s.get('message') or 'no message'})"
+            (errors if s["series_id"] in required else warnings).append(msg)
     for r in health.itertuples(index=False):
         if r.status == "missing":
             (errors if r.series_id in required else warnings).append(f"{r.series_id}: no data")

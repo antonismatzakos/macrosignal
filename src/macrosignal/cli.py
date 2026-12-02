@@ -21,7 +21,7 @@ from macrosignal.ingestion.pipeline import make_provider, refresh
 from macrosignal.ingestion.providers import SyntheticProvider
 from macrosignal.reporting.health import series_health
 from macrosignal.scoring.composite import score_panel
-from macrosignal.storage import read_frame, read_observations, write_frame, write_meta
+from macrosignal.storage import read_frame, read_meta, read_observations, write_frame, write_meta
 
 
 def cmd_refresh(full: bool, synthetic: bool) -> int:
@@ -140,7 +140,7 @@ def cmd_health(strict: bool = False) -> int:
     cols = ["series_id", "status", "last_observation", "last_available", "age_days", "observations", "missing_values"]
     with pd.option_context("display.width", 200, "display.max_columns", 12):
         print(h[[c for c in cols if c in h.columns]])
-    verdict = health_verdict(h, reg, read_frame("scores", "scores"))
+    verdict = health_verdict(h, reg, read_frame("scores", "scores"), read_meta("refresh_log"))
     for e in verdict["errors"]:
         print(f"ERROR {e}", file=sys.stderr)
     for w in verdict["warnings"]:

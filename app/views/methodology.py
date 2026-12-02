@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pandas as pd
 import streamlit as st
-from state import AppState, models_verdict
+from state import AppState, fmt_utc, models_verdict
 from ui import setup_page
 
 import macrosignal
@@ -18,7 +18,7 @@ def render(state: AppState) -> None:
     log = state.refresh_log or {}
     st.caption(
         f"MacroSignal v{macrosignal.__version__} · scoring: category-weighted percentile baseline; {models_verdict(state.models)} · "
-        f"last data refresh {log.get('refreshed_at', 'unknown')}"
+        f"last data refresh {fmt_utc(log.get('refreshed_at'))}"
     )
     tab1, tab3, tab4, tab2 = st.tabs(["Methodology", "Model card", "Data sources", "Research review"])
     with tab1:
@@ -30,7 +30,9 @@ def render(state: AppState) -> None:
             "Data retrieved from **FRED®, Federal Reserve Bank of St. Louis** "
             "([fred.stlouisfed.org](https://fred.stlouisfed.org)), subject to the "
             "[FRED Terms of Use](https://fred.stlouisfed.org/legal/) and to each original owner's terms. "
-            "Licence status as shown on FRED; copyrighted series are cited here and are not redistributed."
+            "Licence status as shown on FRED. Copyrighted series are displayed here with citation; permission for "
+            "public display is still being confirmed with their owners (see the public-release checklist in "
+            "docs/operations.md). Raw data is not published for download."
         )
         rows = [
             {"Series": sid, "Source": c.source, "Licence (FRED badge)": c.licence, "Frequency": c.frequency}

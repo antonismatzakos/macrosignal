@@ -104,6 +104,11 @@ def _now() -> str:
     return pd.Timestamp.now(tz="UTC").isoformat(timespec="seconds")
 
 
+def fmt_utc(x) -> str:
+    """Display a stored run timestamp consistently on every page."""
+    return _ts(x).strftime("%d %b %Y %H:%M UTC") if x else "unknown"
+
+
 def _ts(x) -> pd.Timestamp:
     """Parse a stored run timestamp as UTC (older files wrote naive UTC-container times)."""
     t = pd.Timestamp(x)
