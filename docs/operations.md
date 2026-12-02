@@ -23,6 +23,7 @@ In a **public** repository, GitHub pauses scheduled workflows after 60 days with
 | `MACROSIGNAL_VINTAGES` | Actions variable for the refresh (default `1`); the retrain always uses `1`, as the protocol requires; Streamlit secrets; Docker (image default `1`) | no | `1` = ALFRED real-time vintages (recommended); `0` = latest revised data with assumed lags |
 | `MACROSIGNAL_DATA_DIR` | environment | no | Data directory (default `<repository>/data`, whatever the working directory; `/data` in Docker) |
 | `MACROSIGNAL_ALLOW_CSV` | environment | no | Development only: keyless fallback to FRED's public CSVs |
+| `MACROSIGNAL_RESTRICTED_SOURCES` | environment, local only | no | Unset or anything but `1` (default): **open-data mode**, public-domain series only. `1` adds the copyrighted series (Moody's Baa, NFCI, STLFSI4, VIX) and the Phase 3 feature set, for private research. **Never set it on a public deployment** until the owners have given permission. The retrain workflow has a manual `restricted_sources` input for comparison runs; nothing from those runs leaves the runner except the job summary's aggregate metrics. |
 
 Rotating the key: create a new key on FRED, update it in GitHub (Settings → Secrets and variables → Actions) and in the Streamlit or Docker deployment, then revoke the old key.
 
@@ -80,8 +81,8 @@ A failed scheduled run makes GitHub email **only the user who last changed that 
 
 Before making the dashboard public or using it commercially:
 
-- [ ] Display permission confirmed for the copyrighted series: Chicago Fed (NFCI), St. Louis Fed (STLFSI4, USREC), Cboe (VIXCLS). Research item L-1.
-- [ ] Moody's permission for any commercial use of the Baa spread. Research item L-2.
+- [x] The public deployment runs in open-data mode (`MACROSIGNAL_RESTRICTED_SOURCES` unset), so it uses only public-domain series plus USREC with its NBER citation. Research items L-1/L-2 (2026-12-02).
+- [ ] Only if the restricted series should ever be shown publicly: written permission from the Chicago Fed (NFCI), St. Louis Fed (STLFSI4), Cboe (VIX) and Moody's (Baa).
 - [ ] Attribution section of the README visible in the app (Methodology page) and kept up to date.
 - [ ] `data/` still git-ignored; no raw data in images or releases.
 - [x] Workflows upload no artifacts and save no Actions cache built from the data (only the pip package cache remains).

@@ -58,6 +58,13 @@ def setup_page(state: AppState) -> None:
             f"real data. {state.mode_note}</div>",
             unsafe_allow_html=True,
         )
+    if state.registry.include_restricted:
+        st.markdown(
+            "<div class='ms-banner ms-warn'><b>RESTRICTED DATA MODE.</b> Copyrighted series (Moody's Baa, NFCI, "
+            "STLFSI4, VIX) are in use without public display permission. For private, local research only: do not "
+            "publish this deployment. Unset MACROSIGNAL_RESTRICTED_SOURCES to use public-domain data only.</div>",
+            unsafe_allow_html=True,
+        )
 
 
 def banner(text: str, kind: str = "info") -> None:

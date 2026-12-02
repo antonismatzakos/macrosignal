@@ -12,16 +12,20 @@ In the current release (v0.4) the platform is in **monitoring-only mode**. It pu
 
 ## Indicators
 
-There are 12 indicators in 5 active categories. The evidence, sources, licences, lags and known false positives for each one are in the research review (`docs/research.md`).
+By default (**open-data mode**) there are 11 indicators in 5 active categories, all built from public-domain series. The evidence, sources, licences, lags and known false positives for each one are in the research review (`docs/research.md`; substitutes in §3.7).
 
-| Category | Indicators |
-|---|---|
-| Monetary conditions | 10y–3m Treasury spread; real fed funds rate |
-| Credit & financial conditions | Baa–10y spread; Chicago Fed NFCI; SLOOS C&I tightening |
-| Labour market | Real-time Sahm rule; initial claims (YoY); payrolls (3m annualised) |
-| Real economy | Industrial production (YoY); building permits (YoY) |
-| Market stress | VIX; St. Louis Fed Financial Stress Index |
-| Structural vulnerabilities | *Disabled*: BIS credit gap / DSR not yet integrated |
+| Category | Indicators (open-data mode, default) | Restricted mode (`MACROSIGNAL_RESTRICTED_SOURCES=1`, local only) |
+|---|---|---|
+| Monetary conditions | 10y–3m Treasury spread; real fed funds rate | same |
+| Credit & financial conditions | Treasury HQM corporate–10y spread; financial CP–T-bill funding spread; SLOOS C&I tightening | Moody's Baa–10y spread; Chicago Fed NFCI; SLOOS |
+| Labour market | Real-time Sahm rule; initial claims (YoY); payrolls (3m annualised) | same |
+| Real economy | Industrial production (YoY); building permits (YoY) | same |
+| Market stress | 10-year Treasury realised volatility | VIX; St. Louis Fed Financial Stress Index |
+| Structural vulnerabilities | *Disabled*: BIS credit gap / DSR not yet integrated | same |
+
+**Why two modes.** Moody's (Baa yield), the Chicago Fed (NFCI), the St. Louis Fed (STLFSI4) and Cboe (VIX) mark their series as copyrighted on FRED, and no permission for public display has been obtained. A public deployment therefore uses only public-domain substitutes (pre-registered in `PLAN.md`, Phase 5). The restricted series can be switched on for private, local research; the app then warns that the deployment must not be published, and data or model results built in one mode are never shown in the other.
+
+**What the substitutes lose.** The HQM spread covers A-to-AAA bonds, so it moves less than the Baa spread in credit stress, and it starts in 1984 instead of 1919. The funding spread starts in 1997. Treasury volatility measures bond-market stress, not equity-market fear, so it reacts less to equity-led shocks (2011, 2020) and more to rate shocks (2022, 2023). There is no public replacement for the breadth of NFCI (over 100 inputs). The measured effect on the score and the models is in "Open-data substitutes: measured effect" below.
 
 Excluded on purpose: the 10y–2y spread (collinear with 10y–3m, so it would double count), ICE BofA high-yield OAS (FRED now serves only 3 years, and reproduction needs ICE's permission), S&P 500 (10 years on FRED, and reproduction needs permission), consumer sentiment (licence), and real GDP (quarterly and heavily revised).
 
@@ -45,23 +49,23 @@ For each indicator the system computes the level, 1/3/6/12-month changes, YoY % 
 3. Category score = weighted mean of usable indicator risks. Composite = weighted mean of categories (equal weights by default).
 4. Contributions are exact: the indicator contributions sum to the composite.
 
-**Reliability.** The score is flagged *unreliable* if fewer than 4 of the 5 categories have usable data, if usable indicator weight is below 70%, or if a critical indicator (yield curve, Baa spread, NFCI, Sahm) is missing, stale, or lacks enough history.
+**Reliability.** The score is flagged *unreliable* if fewer than 4 of the 5 categories have usable data, if usable indicator weight is below 70%, or if a critical indicator (yield curve, Sahm, and the HQM corporate spread; in restricted mode the Baa spread and NFCI instead) is missing, stale, or lacks enough history.
 
 **Bands** (Low < 20, Moderate < 40, Elevated < 60, High < 80, Severe ≤ 100) are provisional **display conventions**. They are not calibrated, and the score is **not a probability**.
 
 **Thresholds.** Two kinds are shown, and they are labelled differently:
-- *Source-supported*: yield-curve inversion, the Sahm rule at 0.5 pp, and the NFCI/STLFSI4 zero lines.
-- *Experimental*: VIX > 30, claims +20% YoY, permits −20% YoY.
+- *Source-supported*: yield-curve inversion, the Sahm rule at 0.5 pp, and (restricted mode) the NFCI/STLFSI4 zero lines.
+- *Experimental*: claims +20% YoY, permits −20% YoY, and (restricted mode) VIX > 30.
 
 ## Systemic stress score
 
-This is the mean risk of NFCI, STLFSI4, the Baa spread and VIX. It is indicator-based and is **not** a calibrated banking-crisis probability. The US has too few systemic banking crises for that.
+In open-data mode this is the mean risk of the HQM corporate spread, the commercial paper funding spread and Treasury realised volatility. It is marked reliable only when all three have usable data, which is the case from 2002 (the funding spread starts in 1997 and needs 60 months of history). In restricted mode it is the mean risk of NFCI, STLFSI4, the Baa spread and VIX. It is indicator-based and is **not** a calibrated banking-crisis probability. The US has too few systemic banking crises for that.
 
 ## Validation status and known limitations
 
 - The recession-onset models failed the pre-registered acceptance test (overconfident probabilities, 2020 missed). Recession and crash probabilities are not shown on the Overview.
 - Observations older than each series' first ALFRED vintage are revised data released with an assumed lag.
-- NFCI and STLFSI4 are re-estimated by their publishers every week, so their historical values include information from later dates.
+- In restricted mode, NFCI and STLFSI4 are re-estimated by their publishers every week, so their historical values include information from later dates. The open substitutes are market rates and are not re-estimated.
 - Percentile scoring is relative to each series' own history. A structural shift, such as the post-2008 low-rate regime, changes what counts as "unusual".
 - There have been about 8 recessions since 1960. Any performance statistic rests on very few independent events.
 - Equity-crash modelling is disabled until a licensed long equity history is available.

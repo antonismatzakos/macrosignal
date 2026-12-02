@@ -114,9 +114,15 @@ Goal: the public deployment uses only public-domain series. The series whose FRE
 - **Recession models.** Same protocol, choices and acceptance test as Phase 3, with the features that use restricted series removed (`BAA_SPREAD.signal`, `BAA_SPREAD.change_6m`, `NFCI.signal`). The open substitutes are **not** added to the models: they start in 1984 or later, and the Phase 3 rule keeps only features with history back to about 1971 so the 1970s and 1980s recessions can be learned from.
 - **Comparison reported.** Both modes run on the same data download and code: (1) Phase 3 metrics for both feature sets; (2) the composite score's descriptive check at the a-priori threshold of 40 (recessions preceded by a crossing within 24 months, false-alarm months) and the band table; (3) correlation of the open and restricted composite and systemic stress scores. All differences are reported, whichever direction they go.
 
+### Phase 5 results (2026-12-02; details in docs/model_card.md, "Open-data mode")
+
+- Restricted mode reproduced the Phase 3 vintage results exactly (6m AUC 0.79 / BSS −0.79; 12m AUC 0.83 / BSS −0.46).
+- Open mode, ALFRED vintages: the yield-curve logit was selected at both horizons (the multivariate logistic did worse on 1985–1999 without the Baa spread and NFCI). Test: 6m AUC 0.82 / BSS −0.62, 12m AUC 0.87 / BSS −0.12, 3 of 3 onsets. **Acceptance still fails**, so the app stays monitoring-only. The better test figures come from a different model being selected, not from better data.
+- Composite (revised data, same download): correlation 0.90 with the restricted composite. At 40, 6 of 8 recessions flagged instead of 7 (1990 now missed, peak 39.0), 45 false-alarm months instead of 40. Systemic stress: correlation 0.60; lower in equity-led stress (2011, 2020), higher in rate shocks (2022, 2023).
+
 ## Open blockers
 
 | ID | Blocker | Owner |
 |---|---|---|
-| B2 | Permissions for copyrighted series before public deployment (research L-1, L-2). | Antonis |
+| B2 | Resolved for the public deployment by the open-data default. Permission is needed only if the copyrighted series should be shown publicly (research L-1, L-2). | Antonis |
 | B3 | Licensed equity index history for Model B (research L-3). | Antonis |
