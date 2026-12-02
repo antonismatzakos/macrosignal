@@ -156,6 +156,12 @@ def descriptive_section(state: AppState) -> None:
     st.caption(
         "These are equity-market or financial-stress events, not NBER recessions. A high systemic stress score here is "
         "the intended behaviour; it must not be read as a recession call."
+        + (
+            ""
+            if state.registry.include_restricted
+            else " In open-data mode the stress score is built from bond and funding markets (no equity volatility), "
+            "so it reacts less to equity-led episodes such as 2011 and March 2020 than to rate shocks."
+        )
     )
 
 

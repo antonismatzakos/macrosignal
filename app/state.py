@@ -174,9 +174,11 @@ def _current_models(scores: pd.DataFrame | None, refresh_log: dict | None):
     return models, ""
 
 
-def _scores_mode(scores: pd.DataFrame | None) -> str:
+def _scores_mode(scores: pd.DataFrame | None) -> str | None:
     """Data mode the stored scores were built in; scores from before the open-data change used restricted sources."""
-    if scores is None or scores.empty or "data_mode" not in scores.columns:
+    if scores is None or scores.empty:
+        return None  # nothing stored: no mode to compare
+    if "data_mode" not in scores.columns:
         return "restricted"
     modes = set(scores["data_mode"].dropna().unique())
     return modes.pop() if len(modes) == 1 else "mixed"
@@ -202,7 +204,7 @@ def load_state() -> AppState:
     stored = read_frame("scores", "scores")
     have_real = stored is not None and log is not None and not log.get("is_synthetic", True)
     provider = make_provider(settings)
-    if have_real and _scores_mode(stored) != registry.mode:
+    if have_real and _scores_mode(stored) not in (None, registry.mode):
         # scores built in the other mode (e.g. with restricted sources) must be rebuilt, never shown
         have_real = False
         mismatch = f"Stored data was built in {_scores_mode(stored)} mode and is hidden in {registry.mode} mode."

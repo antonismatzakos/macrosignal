@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       restricted_sources:
-        description: "Also use the copyrighted series (comparison runs only; results stay on the runner)"
+        description: "Use the copyrighted series (comparison only; derived scores and metrics appear in this run's log and summary, so delete the run before the repository goes public)"
         type: boolean
         default: false
 

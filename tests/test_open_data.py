@@ -151,3 +151,12 @@ def test_cli_refuses_to_mix_modes(monkeypatch, capsys):
     monkeypatch.delenv("MACROSIGNAL_RESTRICTED_SOURCES")
     assert cli.cmd_features() == 2
     assert "restricted mode" in capsys.readouterr().err
+
+
+def test_backtest_without_scores_is_not_a_mode_mismatch(capsys):
+    from macrosignal import cli
+
+    refresh(SyntheticProvider(end=pd.Timestamp("2005-12-31")), load_registry())
+    assert cli.cmd_features() == 0
+    cli.cmd_backtest()
+    assert "mode" not in capsys.readouterr().err

@@ -26,22 +26,25 @@ from macrosignal.scoring.composite import score_panel
 from macrosignal.storage import read_frame, read_meta, read_observations, scrub_meta, write_frame, write_meta
 
 
-def _mode_mismatch(stored_mode: str | None, what: str, registry) -> bool:
-    """True (and an error message) when stored data was built in the other data mode."""
-    mode = stored_mode or "restricted"  # data built before the open-data change used restricted sources
-    if mode != registry.mode:
-        print(
-            f"{what} were built in {mode} mode but MACROSIGNAL_RESTRICTED_SOURCES selects {registry.mode} mode; "
-            "run refresh (and features) again in this mode.",
-            file=sys.stderr,
-        )
-        return True
-    return False
+def _mode_mismatch(stored_mode: str | None, what: str, registry, fix: str = "refresh and features") -> bool:
+    """True (and an error message) when stored data was built in the other data mode. None = nothing to check."""
+    if stored_mode is None or stored_mode == registry.mode:
+        return False
+    print(
+        f"{what} were built in {stored_mode} mode but MACROSIGNAL_RESTRICTED_SOURCES selects {registry.mode} mode; "
+        f"run {fix} again in this mode.",
+        file=sys.stderr,
+    )
+    return True
 
 
 def _frame_mode(df) -> str | None:
-    if df is None or "data_mode" not in df.columns or df.empty:
+    """Data mode of a stored frame; None if there is no frame or no rows. Frames from before the open-data
+    change have no data_mode column and were built with restricted sources."""
+    if df is None or df.empty:
         return None
+    if "data_mode" not in df.columns:
+        return "restricted"
     modes = set(df["data_mode"].dropna().unique())
     return modes.pop() if len(modes) == 1 else "mixed"
 
@@ -69,7 +72,8 @@ def cmd_features() -> int:
     if obs.empty:
         print("No processed observations; run refresh first.", file=sys.stderr)
         return 2
-    if _mode_mismatch((read_meta("refresh_log") or {}).get("data_mode"), "Processed observations", reg):
+    log = read_meta("refresh_log") or {}
+    if _mode_mismatch(log.get("data_mode", "restricted") if log else None, "Processed observations", reg, "refresh"):
         return 2
     feats = build_features(obs, reg, st)
     write_frame(feats, "features", "features")
@@ -109,7 +113,7 @@ def cmd_backtest() -> int:
         return 2
     reg = load_registry()
     if _mode_mismatch(_frame_mode(feats), "Features", reg) or _mode_mismatch(
-        _frame_mode(read_frame("scores", "scores")), "Scores", reg
+        _frame_mode(read_frame("scores", "scores")), "Scores", reg, "score"
     ):
         return 2
     try:
@@ -161,15 +165,13 @@ def _backtest_summary(metrics: dict) -> None:
         lines += [
             "Composite score bands (expansion months, confirmed labels only; descriptive):",
             "",
-            "| Band | Months | Onset within 6m | Onset within 12m |",
-            "|---|---|---|---|",
+            "| Band | Months | " + " | ".join(f"Onset within {h}m" for h in metrics["horizons"]) + " |",
+            "|---|---|" + "---|" * len(metrics["horizons"]),
         ]
         for b in bands:
-            r6, r12 = b.get("onset_rate_6m"), b.get("onset_rate_12m")
-            lines.append(
-                f"| {b['band']} | {b['months']} | {'n/a' if r6 is None else f'{r6:.0%}'} | "
-                f"{'n/a' if r12 is None else f'{r12:.0%}'} |"
-            )
+            rates = [b.get(f"onset_rate_{h}m") for h in metrics["horizons"]]
+            cells = " | ".join("n/a" if r is None else f"{r:.0%}" for r in rates)
+            lines.append(f"| {b['band']} | {b['months']} | {cells} |")
         lines.append("")
     with open(path, "a", encoding="utf-8") as f:
         f.write("\n".join(lines))

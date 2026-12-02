@@ -23,7 +23,7 @@ In a **public** repository, GitHub pauses scheduled workflows after 60 days with
 | `MACROSIGNAL_VINTAGES` | Actions variable for the refresh (default `1`); the retrain always uses `1`, as the protocol requires; Streamlit secrets; Docker (image default `1`) | no | `1` = ALFRED real-time vintages (recommended); `0` = latest revised data with assumed lags |
 | `MACROSIGNAL_DATA_DIR` | environment | no | Data directory (default `<repository>/data`, whatever the working directory; `/data` in Docker) |
 | `MACROSIGNAL_ALLOW_CSV` | environment | no | Development only: keyless fallback to FRED's public CSVs |
-| `MACROSIGNAL_RESTRICTED_SOURCES` | environment, local only | no | Unset or anything but `1` (default): **open-data mode**, public-domain series only. `1` adds the copyrighted series (Moody's Baa, NFCI, STLFSI4, VIX) and the Phase 3 feature set, for private research. **Never set it on a public deployment** until the owners have given permission. The retrain workflow has a manual `restricted_sources` input for comparison runs; nothing from those runs leaves the runner except the job summary's aggregate metrics. |
+| `MACROSIGNAL_RESTRICTED_SOURCES` | environment, local only | no | Unset or anything but `1` (default): **open-data mode**, public-domain series only. `1` adds the copyrighted series (Moody's Baa, NFCI, STLFSI4, VIX) and the Phase 3 feature set, for private research. **Never set it on a public deployment** until the owners have given permission. The retrain workflow has a manual `restricted_sources` input for comparison runs. Raw data and artefacts stay on the runner, but the run log and summary show scores, model metrics and series health derived from the copyrighted series, so delete those runs before the repository becomes public. |
 
 Rotating the key: create a new key on FRED, update it in GitHub (Settings → Secrets and variables → Actions) and in the Streamlit or Docker deployment, then revoke the old key.
 
@@ -86,6 +86,7 @@ Before making the dashboard public or using it commercially:
 - [ ] Attribution section of the README visible in the app (Methodology page) and kept up to date.
 - [ ] `data/` still git-ignored; no raw data in images or releases.
 - [x] Workflows upload no artifacts and save no Actions cache built from the data (only the pip package cache remains).
+- [ ] Before switching the repository to public, delete any Model retrain run started with `restricted_sources: true` , and the Data refresh and Model retrain runs from before the open-data change (PR #10). Their logs and summaries show scores and metrics derived from the copyrighted series. One restricted comparison run exists so far: run 46975633156 (2026-12-02).
 - [ ] Before switching the repository to public, delete the artifacts and caches that earlier runs left behind (Actions → each run's Artifacts; Actions → Caches → `macrosignal-data-*`), because they become readable too.
 - [ ] Disclaimer shown on every page (sidebar): research tool, not investment advice, not a probability.
 - [ ] Model card current, and the Overview shows probabilities only if the pre-registered acceptance test passed on real data.
