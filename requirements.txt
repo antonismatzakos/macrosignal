@@ -8,4 +8,5 @@ duckdb>=1.0
 pyarrow>=15.0
 plotly>=5.20
 streamlit>=1.40
+lightgbm>=4.3   # Phase 3 tree model (SHAP via pred_contrib)
 scikit-learn>=1.4

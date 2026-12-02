@@ -3,7 +3,7 @@
 python -m macrosignal refresh [--full] [--synthetic]   fetch data (provider chosen from env)
 python -m macrosignal features                          build point-in-time feature panel
 python -m macrosignal score                             compute composite scores
-python -m macrosignal all [--synthetic]                 refresh + features + score
+python -m macrosignal all [--synthetic]                 refresh + features + score + backtest
 python -m macrosignal health                             print data health table
 """
 
@@ -69,6 +69,30 @@ def cmd_score() -> int:
     return 0
 
 
+def cmd_backtest() -> int:
+    from macrosignal.backtesting.walkforward import run_backtest
+    from macrosignal.config import load_model_settings
+    from macrosignal.storage import save_model_artifacts
+
+    feats = read_frame("features", "features")
+    if feats is None:
+        print("No features; run features first.", file=sys.stderr)
+        return 2
+    res = run_backtest(
+        feats, read_frame("scores", "scores"), read_observations(), load_settings(), load_model_settings()
+    )
+    path = save_model_artifacts(res)
+    for h, m in res.metrics["horizons"].items():
+        sel = m["choices"]["selected_model"]
+        t = m["models"][sel].get("test", {})
+        print(
+            f"h={h}m selected={sel} test: AUC={t.get('roc_auc', float('nan')):.3f} BSS={t.get('brier_skill', float('nan')):+.3f} "
+            f"events={t.get('events_detected')}/{t.get('events_total')} accepted={m['acceptance']['passed']}"
+        )
+    print(f"artifacts: {path}")
+    return 0
+
+
 def cmd_health() -> int:
     reg, st = load_registry(), load_settings()
     h = series_health(read_observations(), reg, st)
@@ -101,6 +125,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("features")
     sub.add_parser("score")
     sub.add_parser("health")
+    sub.add_parser("backtest")
     args = p.parse_args(argv)
     if args.cmd == "refresh":
         return cmd_refresh(args.full, args.synthetic)
@@ -110,10 +135,12 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_score()
     if args.cmd == "health":
         return cmd_health()
+    if args.cmd == "backtest":
+        return cmd_backtest()
     rc = cmd_refresh(args.full, args.synthetic)
     if rc == 2 or rc == 1:
         return rc
-    return cmd_features() or cmd_score()
+    return cmd_features() or cmd_score() or cmd_backtest()
 
 
 if __name__ == "__main__":

@@ -1,0 +1,37 @@
+# Phase 3 recession-onset modelling. Protocol pre-registered in PLAN.md (2026-12-02).
+horizons: [6, 12]                       # months
+features:                               # "<indicator>.<feature column>" from the point-in-time feature panel
+  - YC_10Y3M.signal
+  - YC_10Y3M.breach_months_24m
+  - REAL_FFR.signal
+  - BAA_SPREAD.signal
+  - BAA_SPREAD.change_6m
+  - NFCI.signal
+  - SAHM.signal
+  - ICSA.signal
+  - PAYEMS.signal
+  - INDPRO.signal
+  - PERMIT.signal
+yield_curve_feature: YC_10Y3M.signal
+eval_start: "1985-01-31"                # first forecast date that is evaluated
+selection_end: "1999-12-31"             # selection period: eval_start .. selection_end
+refit_month: 1                          # refit every January
+label_confirmation_months: 12           # a negative label is trusted only 12 months after t + h
+pre1980_announcement_lag_months: 12     # assumed NBER lag where no dated announcement exists
+logistic_C_grid: [0.01, 0.1, 1.0]
+min_training_positives: 6               # positive months needed before a model is fitted
+lightgbm:
+  n_estimators: 150
+  learning_rate: 0.05
+  num_leaves: 4
+  max_depth: 2
+  min_child_samples: 20
+  subsample: 0.8
+  subsample_freq: 1
+  colsample_bytree: 0.8
+  reg_lambda: 1.0
+  random_state: 7
+  verbose: -1
+acceptance:
+  min_brier_skill: 0.0
+  min_events_detected: 2

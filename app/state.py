@@ -15,14 +15,22 @@ SRC = Path(__file__).resolve().parents[1] / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from macrosignal.config import Registry, Settings, load_registry, load_settings  # noqa: E402
+from macrosignal.backtesting.walkforward import run_backtest  # noqa: E402
+from macrosignal.config import Registry, Settings, load_model_settings, load_registry, load_settings  # noqa: E402
 from macrosignal.features.builder import build_features, latest_history  # noqa: E402
 from macrosignal.ingestion.pipeline import make_provider, refresh  # noqa: E402
 from macrosignal.ingestion.providers import SyntheticProvider  # noqa: E402
 from macrosignal.paths import data_dir  # noqa: E402
 from macrosignal.reporting.health import series_health  # noqa: E402
 from macrosignal.scoring.composite import score_panel  # noqa: E402
-from macrosignal.storage import read_frame, read_meta, read_observations, write_frame  # noqa: E402
+from macrosignal.storage import (  # noqa: E402
+    load_model_artifacts,
+    read_frame,
+    read_meta,
+    read_observations,
+    save_model_artifacts,
+    write_frame,
+)
 
 REFRESH_TTL_HOURS = 12
 
@@ -41,6 +49,7 @@ class AppState:
     validation: dict | None
     synthetic: bool
     mode_note: str
+    models: tuple[dict, pd.DataFrame, pd.DataFrame] | None = None
 
 
 def _secrets_to_env() -> None:
@@ -59,6 +68,11 @@ def _pipeline(registry: Registry, settings: Settings, provider) -> None:
     scores, contribs = score_panel(feats, registry, settings)
     write_frame(scores, "scores", "scores")
     write_frame(contribs, "scores", "contributions")
+    try:  # model backtest is optional for the dashboard; failures must not block monitoring
+        res = run_backtest(feats, scores, read_observations(), settings, load_model_settings())
+        save_model_artifacts(res)
+    except Exception as exc:  # noqa: BLE001
+        st.session_state["backtest_error"] = f"{type(exc).__name__}: {exc}"
 
 
 def _is_old(log: dict | None) -> bool:
@@ -107,6 +121,7 @@ def load_state() -> AppState:
         validation=read_meta("validation"),
         synthetic=synthetic,
         mode_note=note + f" Data directory: {data_dir()}",
+        models=load_model_artifacts(),
     )
 
 

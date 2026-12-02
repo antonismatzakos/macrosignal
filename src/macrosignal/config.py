@@ -162,3 +162,23 @@ def load_registry(path: Path | None = None) -> Registry:
 @lru_cache(maxsize=4)
 def load_settings(path: Path | None = None) -> Settings:
     return Settings.model_validate(_load_yaml(path or CONFIG_DIR / "settings.yaml"))
+
+
+class ModelSettings(_Strict):
+    horizons: list[int]
+    features: list[str]
+    yield_curve_feature: str
+    eval_start: str
+    selection_end: str
+    refit_month: int = Field(ge=1, le=12)
+    label_confirmation_months: int = Field(ge=0)
+    pre1980_announcement_lag_months: int = Field(ge=0)
+    logistic_C_grid: list[float]
+    min_training_positives: int = Field(ge=1)
+    lightgbm: dict
+    acceptance: dict
+
+
+@lru_cache(maxsize=4)
+def load_model_settings(path: Path | None = None) -> ModelSettings:
+    return ModelSettings.model_validate(_load_yaml(path or CONFIG_DIR / "models.yaml"))

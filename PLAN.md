@@ -44,7 +44,7 @@ false-positive notes; unverified claims are marked.
 | Dashboard | Overview, Indicators, Backtesting (Phase 3 placeholder + descriptive history), Explainability (contributions), Methodology, Data health; dark theme, Plotly, NBER shading. |
 | Tests + CI | PyTest suite on synthetic fixtures; GitHub Actions test workflow. |
 
-## Phase 3 — Quantitative validation 🟡
+## Phase 3 — Quantitative validation ✅ (pending review)
 
 - Recession-onset target (6m, 12m), excluding in-recession months, label availability using NBER announcement dates.
 - Expanding-window walk-forward with purge gap = horizon; model selection period vs final evaluation period (proposed: select ≤ 1999, evaluate 2000–present; to be fixed before any results are viewed).
@@ -66,6 +66,16 @@ false-positive notes; unverified claims are marked.
   - Whether LightGBM is admitted: only if its selection-period Brier beats the selected logistic model.
 - **No class reweighting.** Probabilities are kept unweighted so they stay interpretable. There is no post-hoc recalibration either: too few events.
 - **Acceptance for showing a probability on the Overview, labelled "experimental".** The selected model must have, on the final test period, Brier skill > 0 against the event-rate baseline AND detect at least 2 of the 3 final-period recessions (2001, 2008, 2020) within its horizon. Otherwise the app stays monitoring-only.
+
+### Phase 3 results (2026-12-02, ALFRED vintages; details in docs/model_card.md)
+
+- The selected model, regularised logistic with C=0.1, was chosen on 1985–1999 for both horizons. LightGBM was **not admitted** because it did not beat the logistic model on the selection period.
+- Final test (2000 onward):
+  - 6m: ROC-AUC 0.76, Brier skill −0.87, 2 of 3 onsets detected (missed 2020).
+  - 12m: ROC-AUC 0.79, Brier skill −0.79, 2 of 3 onsets detected (missed 2020).
+- **Acceptance failed at both horizons, so the app stays monitoring-only.** The models rank risk reasonably well but their probabilities are overconfident. The main causes are the 2022–2025 inversion that has not been followed by a recession, and the months after the 2020 recession.
+- Risk bands, checked descriptively over all expansion months, show onset-within-12-months rates of Low 2%, Moderate 15% and Elevated 51%. High and Severe readings almost only occur during recessions (7 expansion months in total). The bands are kept as they are; re-tuning them on this table would be in-sample fitting.
+- Equity crash model (B): still blocked on licensed data. Systemic stress (C): stays indicator-based.
 
 ## Phase 4 — Production readiness ⬜
 

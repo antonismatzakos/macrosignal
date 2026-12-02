@@ -64,6 +64,31 @@ def read_meta(name: str) -> Any | None:
     return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
 
 
+def save_model_artifacts(result) -> Path:
+    """Write a versioned model run to models/<version>/ and point models/latest.json at it."""
+    d = layer("models") / result.version
+    d.mkdir(parents=True, exist_ok=True)
+    result.predictions.to_parquet(d / "predictions.parquet", index=False)
+    result.explanations.to_parquet(d / "explanations.parquet", index=False)
+    (d / "metrics.json").write_text(json.dumps(result.metrics, indent=2, default=str), encoding="utf-8")
+    (layer("models") / "latest.json").write_text(json.dumps({"version": result.version}), encoding="utf-8")
+    return d
+
+
+def load_model_artifacts() -> tuple[dict, pd.DataFrame, pd.DataFrame] | None:
+    p = layer("models") / "latest.json"
+    if not p.exists():
+        return None
+    d = layer("models") / json.loads(p.read_text(encoding="utf-8"))["version"]
+    if not (d / "metrics.json").exists():
+        return None
+    return (
+        json.loads((d / "metrics.json").read_text(encoding="utf-8")),
+        pd.read_parquet(d / "predictions.parquet"),
+        pd.read_parquet(d / "explanations.parquet"),
+    )
+
+
 def connect() -> duckdb.DuckDBPyConnection:
     """In-memory DuckDB connection with views over every existing Parquet layer."""
     con = duckdb.connect()
