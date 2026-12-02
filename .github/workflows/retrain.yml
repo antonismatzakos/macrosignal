@@ -41,7 +41,7 @@ jobs:
         run: python -c "from macrosignal.storage import scrub_meta; scrub_meta()"
       - name: Upload versioned model artefacts (private)
         if: always() && steps.scrub.outcome == 'success'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: macrosignal-models-${{ github.run_id }}
           path: data/models

@@ -60,7 +60,7 @@ jobs:
           key: macrosignal-data-${{ github.run_id }}
       - name: Upload outputs (private artifact)
         if: always() && steps.scrub.outcome == 'success'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: macrosignal-data
           path: |
