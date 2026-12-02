@@ -166,7 +166,7 @@ def _current_models(scores: pd.DataFrame | None, refresh_log: dict | None):
     refreshed = _ts_or_none((refresh_log or {}).get("refreshed_at"))
     if refreshed is not None and trained is not None and refreshed > trained:
         return models, (
-            f"Models were trained on {str(models[0]['protocol']['trained_at'])[:10]}; the data has been refreshed since. The app re-runs the "
+            f"Models were trained on {trained:%Y-%m-%d}; the data has been refreshed since. The app re-runs the "
             "backtest when a new month of data arrives, so revisions within the month are not yet reflected."
         )
     return models, ""

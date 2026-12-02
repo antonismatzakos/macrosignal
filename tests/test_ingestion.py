@@ -240,3 +240,21 @@ def test_redaction_handles_encodings_and_keeps_json_valid(monkeypatch):
     assert k not in json.dumps(got) and got["m"].endswith('api_key=***"')
     monkeypatch.setenv("FRED_API_KEY", k + "\n")  # pasted secrets often carry whitespace
     assert redact_obj({"a": f"raw {k}"}) == {"a": "raw ***"}
+
+
+def test_registered_key_and_corrupt_meta_are_redacted(monkeypatch):
+    from macrosignal.config import load_settings
+    from macrosignal.ingestion.providers import FredApiProvider, redact, redact_obj
+    from macrosignal.storage import layer, read_meta, scrub_meta
+
+    monkeypatch.delenv("FRED_API_KEY", raising=False)
+    k = "0f1e2d3c4b5a69788796a5b4c3d2e1f0"
+    FredApiProvider(k, load_settings().refresh)  # registers the key
+    assert k not in redact(f"api_key%22%3A%20%22{k}") and k not in redact(f"api_key=abc-{k}")
+    assert redact("api_key=abc123-def456ghi789") == "api_key=***"
+    assert k not in str(redact_obj({f"https://x/?api_key={k}": "failed"}))
+    bad = layer("meta") / "broken.json"
+    bad.write_text(f'{{"m": "api_key={k}', encoding="utf-8")  # truncated JSON holding a key
+    assert read_meta("broken") is None and k not in bad.read_text(encoding="utf-8")
+    bad.write_text(f'{{"m": "api_key={k}', encoding="utf-8")
+    assert scrub_meta() >= 1 and k not in bad.read_text(encoding="utf-8")

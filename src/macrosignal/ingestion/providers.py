@@ -43,21 +43,33 @@ class ClientError(ProviderError):
     """4xx responses other than 429: not retried (bad key, unknown series)."""
 
 
-# "api_key" then up to 8 separator characters (=, %3D, %253D, quotes, colons, JSON escapes), then the key
-# (FRED keys are 32 alphanumeric characters; 16+ required so redaction is idempotent and avoids short words).
-_SECRET_PARAM = re.compile(r"(api_key(?:%(?:25)?3D|[^A-Za-z0-9*]){1,8})[A-Za-z0-9]{16,}", re.IGNORECASE)
+# api_key, a separator (=, %3D, %253D, or a JSON/dict-style colon with optional quotes and escapes), then the
+# value up to the next delimiter. Values must be 8+ characters and may not contain "*", so redaction is idempotent.
+_SECRET_PARAM = re.compile(
+    r"""(api_key(?:=|%(?:25)?3D|\\?["']?\s*[:=]\s*\\?["']?))[^&\s'"\\,}*]{8,}""",
+    re.IGNORECASE,
+)
+_SECRETS: set[str] = set()
+
+
+def register_secret(value: str | None) -> None:
+    """Remember a credential so `redact` masks it wherever it appears, however it is encoded around it."""
+    if value and len(value.strip()) >= 8:
+        _SECRETS.add(value.strip())
 
 
 def redact(text: object) -> str:
     """Remove API keys from text that may contain request URLs (exception messages, logs, stored metadata).
 
-    Masks the value of any api_key parameter however it is encoded, and the configured key itself.
+    Masks the value of any api_key parameter, plus every registered or configured key wherever it appears.
     """
     if text is None or (isinstance(text, float) and text != text):
         return ""
     out = _SECRET_PARAM.sub(r"\1***", str(text))
-    key = os.environ.get("FRED_API_KEY", "").strip()
-    return out.replace(key, "***") if len(key) >= 8 else out
+    for key in _SECRETS | {os.environ.get("FRED_API_KEY", "").strip()}:
+        if len(key) >= 8:
+            out = out.replace(key, "***")
+    return out
 
 
 def redact_obj(obj: Any) -> Any:
@@ -65,7 +77,7 @@ def redact_obj(obj: Any) -> Any:
     if isinstance(obj, str):
         return redact(obj)
     if isinstance(obj, dict):
-        return {k: redact_obj(v) for k, v in obj.items()}
+        return {(redact(k) if isinstance(k, str) else k): redact_obj(v) for k, v in obj.items()}
     if isinstance(obj, list | tuple):
         return [redact_obj(v) for v in obj]
     return obj
@@ -142,6 +154,7 @@ class FredApiProvider(Provider):
         if not api_key:
             raise ValueError("FRED API key required")
         self._key = api_key
+        register_secret(api_key)
         self.settings = settings
         self.vintages = vintages
         self.session = session or requests.Session()

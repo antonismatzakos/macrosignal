@@ -65,12 +65,20 @@ def write_meta(name: str, payload: Any) -> None:
 
 
 def read_meta(name: str) -> Any | None:
-    from macrosignal.ingestion.providers import redact_obj
+    from macrosignal.ingestion.providers import redact, redact_obj
 
     p = layer("meta") / f"{name}.json"
     if not p.exists():
         return None
-    data = json.loads(p.read_text(encoding="utf-8"))
+    raw = p.read_text(encoding="utf-8")
+    try:
+        data = json.loads(raw)
+    except ValueError:  # corrupt file: redact its text in place and treat it as missing
+        try:
+            _atomic_write(p, redact(raw))
+        except OSError:
+            pass
+        return None
     clean = redact_obj(data)
     if clean != data:  # heal metadata written before keys were redacted; never fail a read over it
         try:
@@ -85,17 +93,21 @@ def scrub_meta() -> int:
 
     Returns the number of files rewritten.
     """
-    from macrosignal.ingestion.providers import redact_obj
+    from macrosignal.ingestion.providers import redact, redact_obj
 
     fixed = 0
     for p in [*layer("meta").glob("*.json"), *layer("models").glob("*/metrics.json")]:
         try:
-            data = json.loads(p.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            raw = p.read_text(encoding="utf-8")
+        except OSError:
             continue
-        clean = redact_obj(data)
-        if clean != data:
-            _atomic_write(p, json.dumps(clean, indent=2))
+        try:
+            data = json.loads(raw)
+            text = json.dumps(redact_obj(data), indent=2) if redact_obj(data) != data else raw
+        except ValueError:  # not valid JSON: fall back to redacting the text
+            text = redact(raw)
+        if text != raw:
+            _atomic_write(p, text)
             fixed += 1
     return fixed
 
@@ -128,7 +140,10 @@ def save_model_artifacts(result) -> Path:
         frame.to_parquet(tmp, index=False)
         tmp.replace(d / f"{name}.parquet")
     _atomic_write(
-        d / "metrics.json", json.dumps(_redact_obj(_json_safe(result.metrics)), indent=2, default=str, allow_nan=False)
+        d / "metrics.json",
+        json.dumps(
+            _redact_obj(json.loads(json.dumps(_json_safe(result.metrics), default=str))), indent=2, allow_nan=False
+        ),
     )
     _atomic_write(layer("models") / "latest.json", json.dumps({"version": result.version}))
     _prune_model_versions(keep=KEEP_MODEL_VERSIONS, current=result.version)
