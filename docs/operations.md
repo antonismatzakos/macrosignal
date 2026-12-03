@@ -23,7 +23,8 @@ In a **public** repository, GitHub pauses scheduled workflows after 60 days with
 | `MACROSIGNAL_VINTAGES` | Actions variable for the refresh (default `1`); the retrain always uses `1`, as the protocol requires; Streamlit secrets; Docker (image default `1`) | no | `1` = ALFRED real-time vintages (recommended); `0` = latest revised data with assumed lags |
 | `MACROSIGNAL_DATA_DIR` | environment | no | Data directory (default `<repository>/data`, whatever the working directory; `/data` in Docker) |
 | `MACROSIGNAL_ALLOW_CSV` | environment | no | Development only: keyless fallback to FRED's public CSVs |
-| `MACROSIGNAL_RESTRICTED_SOURCES` | environment, local only | no | Unset or anything but `1` (default): **open-data mode**, public-domain series only. `1` adds the copyrighted series (Moody's Baa, NFCI, STLFSI4, VIX) and the Phase 3 feature set, for private research. **Never set it on a public deployment** until the owners have given permission. The retrain workflow has a manual `restricted_sources` input for comparison runs. Raw data and artefacts stay on the runner, but the run log and summary show scores, model metrics and series health derived from the copyrighted series, so delete those runs before the repository becomes public. |
+| `MACROSIGNAL_PUBLIC` | Streamlit secrets or environment of any public deployment | yes, on a public deployment | `1` marks a public deployment: restricted sources stay off even if `MACROSIGNAL_RESTRICTED_SOURCES=1` is also set by mistake. Fails closed: any value other than unset, empty, `0`, `false`, `no` or `off` counts as public. |
+| `MACROSIGNAL_RESTRICTED_SOURCES` | environment, local only | no | Unset or anything but `1` (default): **open-data mode**, public-domain series only. `1` adds the copyrighted series (Moody's Baa, NFCI, STLFSI4, VIX) and the Phase 3 feature set, for private research. **Never set it on a public deployment** until the owners have given permission. The retrain workflow has a manual `restricted_sources` input for comparison runs; it is refused while the repository is public, because the run log and summary show scores, model metrics and series health derived from the copyrighted series. If the repository is made private again and such runs are made, delete them before it goes public again. |
 
 Rotating the key: create a new key on FRED, update it in GitHub (Settings → Secrets and variables → Actions) and in the Streamlit or Docker deployment, then revoke the old key.
 
@@ -31,14 +32,19 @@ Rotating the key: create a new key on FRED, update it in GitHub (Settings → Se
 
 ### Streamlit Community Cloud
 
-1. On share.streamlit.io, create an app from this repository: branch `main`, main file `app/streamlit_app.py`, Python 3.12. It installs the pinned `requirements.txt`.
-2. Under **App settings → Secrets** add:
+Free, with a free `<name>.streamlit.app` address.
+
+1. On [share.streamlit.io](https://share.streamlit.io), sign in with GitHub and create an app from this repository: branch `main`, main file `app/streamlit_app.py`, a custom subdomain of your choice (the FRED API terms forbid "FRED", "ALFRED" and "Federal Reserve Bank" in the hostname), and under **Advanced settings** Python 3.12. It installs the pinned `requirements.txt` and, from `packages.txt`, the OpenMP runtime LightGBM needs.
+2. In the same **Advanced settings** (or later under **App settings → Secrets**) add:
    ```toml
    FRED_API_KEY = "your-key"
    MACROSIGNAL_VINTAGES = "1"
+   MACROSIGNAL_PUBLIC = "1"
    ```
+   Never add `MACROSIGNAL_RESTRICTED_SOURCES` here; `MACROSIGNAL_PUBLIC` would override it anyway.
 3. The first load downloads the vintages and computes the point-in-time history (a few minutes); later loads use the cache. Community Cloud storage is not permanent, so after a restart the app rebuilds its data the same way.
-4. Keep the app **private** until the licence checklist in §6 is complete.
+4. Apps without traffic for 12 hours go to sleep; the next visitor wakes them with one click, then waits for the first load. The resource limit is roughly 2.7 GB of memory; a full open-data pipeline plus backtest peaked at about 0.4 GB in a keyless (latest-vintage) test run, vintage mode downloads more.
+5. The sidebar shows the notice the [FRED API Terms of Use](https://fred.stlouisfed.org/docs/api/terms_of_use.html) require ("This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis") and links to those terms. Keep it.
 
 ### Docker (self-hosting)
 
@@ -83,12 +89,14 @@ Before making the dashboard public or using it commercially:
 
 - [x] The public deployment runs in open-data mode (`MACROSIGNAL_RESTRICTED_SOURCES` unset), so it uses only public-domain series plus USREC with its NBER citation. Research items L-1/L-2 (2026-12-02).
 - [ ] Only if the restricted series should ever be shown publicly: written permission from the Chicago Fed (NFCI), St. Louis Fed (STLFSI4), Cboe (VIX) and Moody's (Baa).
-- [ ] Attribution section of the README visible in the app (Methodology page) and kept up to date.
-- [ ] `data/` still git-ignored; no raw data in images or releases.
+- [x] The public deployment sets `MACROSIGNAL_PUBLIC=1`, which keeps restricted sources off whatever else is set; the retrain workflow refuses `restricted_sources` while the repository is public.
+- [x] FRED API notice and a link to the FRED API Terms of Use in the sidebar on every page (required by those terms for apps used by others).
+- [x] Attribution visible in the app (Methodology → Data sources, and the sidebar) and kept up to date.
+- [x] `data/` still git-ignored (only `data/README.md` is tracked); no raw data in images or releases.
 - [x] Workflows upload no artifacts and save no Actions cache built from the data (only the pip package cache remains).
-- [ ] Before switching the repository to public, delete any Model retrain run started with `restricted_sources: true` , and the Data refresh and Model retrain runs from before the open-data change (PR #10). Their logs and summaries show scores and metrics derived from the copyrighted series. One restricted comparison run exists so far: run 46975633156 (2026-12-02).
+- [x] Before switching the repository to public, delete any Model retrain run started with `restricted_sources: true`, and the Data refresh and Model retrain runs from before the open-data change (PR #10). Done 2026-12-03: runs 46975633156, 46925194731 and 46925187748 deleted.
 - [ ] Before switching the repository to public, delete the artifacts and caches that earlier runs left behind (Actions → each run's Artifacts; Actions → Caches → `macrosignal-data-*`), because they become readable too.
-- [ ] Disclaimer shown on every page (sidebar): research tool, not investment advice, not a probability.
+- [x] Disclaimer shown on every page (sidebar): research tool, not investment advice, not a probability.
 - [ ] Model card current, and the Overview shows probabilities only if the pre-registered acceptance test passed on real data.
 
 ## 7. Dependencies

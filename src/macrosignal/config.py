@@ -35,10 +35,28 @@ class RawSeriesConfig(_Strict):
 
 
 RESTRICTED_ENV = "MACROSIGNAL_RESTRICTED_SOURCES"
+PUBLIC_ENV = "MACROSIGNAL_PUBLIC"
+
+
+_FALSE_WORDS = {"", "0", "false", "no", "off"}
+
+
+def public_deployment() -> bool:
+    """MACROSIGNAL_PUBLIC marks a public deployment: restricted sources can then never be switched on.
+
+    Fails closed: any value except unset, empty, 0, false, no or off (any case) counts as public, so a
+    "true" or "yes" typed into a host's secrets still protects the deployment.
+    """
+    return os.environ.get(PUBLIC_ENV, "").strip().lower() not in _FALSE_WORDS
 
 
 def restricted_enabled() -> bool:
-    """Restricted (copyrighted) sources are opt-in: off unless MACROSIGNAL_RESTRICTED_SOURCES=1."""
+    """Restricted (copyrighted) sources are opt-in: off unless MACROSIGNAL_RESTRICTED_SOURCES=1.
+
+    A public deployment (MACROSIGNAL_PUBLIC=1) ignores the opt-in, so a stray secret cannot publish them.
+    """
+    if public_deployment():
+        return False
     return os.environ.get(RESTRICTED_ENV, "0").strip() == "1"
 
 

@@ -74,7 +74,13 @@ def models_verdict(models: tuple[dict, pd.DataFrame, pd.DataFrame] | None) -> st
 
 def _secrets_to_env() -> None:
     try:
-        for k in ("FRED_API_KEY", "MACROSIGNAL_ALLOW_CSV", "MACROSIGNAL_VINTAGES", "MACROSIGNAL_RESTRICTED_SOURCES"):
+        for k in (
+            "FRED_API_KEY",
+            "MACROSIGNAL_ALLOW_CSV",
+            "MACROSIGNAL_VINTAGES",
+            "MACROSIGNAL_RESTRICTED_SOURCES",
+            "MACROSIGNAL_PUBLIC",
+        ):
             if k in st.secrets and not os.environ.get(k):
                 v = st.secrets[k]
                 os.environ[k] = ("1" if v else "0") if isinstance(v, bool) else str(v)  # TOML true -> "1"
@@ -212,44 +218,56 @@ def load_state() -> AppState:
             if mismatch:
                 note = f"{mismatch} It was rebuilt in {registry.mode} mode."
         except Exception as exc:  # provider outage: fall back to whatever exists
-            note = f"Refresh failed ({type(exc).__name__}); " + (
-                f"{mismatch} Showing demo data instead." if mismatch else "showing previously stored data if any."
+            note = f"Refresh failed ({type(exc).__name__}). " + (
+                "Showing previously stored data."
+                if have_real
+                else " ".join(x for x in (mismatch, "No real data is stored yet, so demo data is shown.") if x)
             )
 
     synthetic = not have_real
-    if synthetic:
-        # Never mix demo data into the real data directory.
-        demo_dir = Path(tempfile.gettempdir()) / "macrosignal_demo"
-        os.environ["MACROSIGNAL_DATA_DIR"] = str(demo_dir)
-        demo_scores = read_frame("scores", "scores")
-        demo_failed = bool(
-            (read_meta("backtest_status") or {}).get("error")
-        )  # don't retry a failing demo on every load
-        demo_mode_ok = demo_scores is not None and frame_mode(demo_scores) == registry.mode
-        if demo_scores is None or not demo_mode_ok or (_check_models(demo_scores)[0] is None and not demo_failed):
-            _pipeline(registry, settings, SyntheticProvider())
-        note = note or " ".join(x for x in (mismatch, "No real data source configured (FRED_API_KEY not set).") if x)
+    real_dir = os.environ.get("MACROSIGNAL_DATA_DIR")
+    try:
+        if synthetic:
+            # Never mix demo data into the real data directory.
+            demo_dir = Path(tempfile.gettempdir()) / "macrosignal_demo"
+            os.environ["MACROSIGNAL_DATA_DIR"] = str(demo_dir)
+            demo_scores = read_frame("scores", "scores")
+            demo_failed = bool(
+                (read_meta("backtest_status") or {}).get("error")
+            )  # don't retry a failing demo on every load
+            demo_mode_ok = demo_scores is not None and frame_mode(demo_scores) == registry.mode
+            if demo_scores is None or not demo_mode_ok or (_check_models(demo_scores)[0] is None and not demo_failed):
+                _pipeline(registry, settings, SyntheticProvider())
+            note = note or " ".join(
+                x for x in (mismatch, "No real data source configured (FRED_API_KEY not set).") if x
+            )
 
-    obs = read_observations()
-    scores = read_frame("scores", "scores")
-    refresh_log = read_meta("refresh_log")
-    models, model_note = _current_models(scores, refresh_log)
-    return AppState(
-        registry=registry,
-        settings=settings,
-        observations=obs,
-        features=read_frame("features", "features"),
-        scores=scores,
-        contributions=read_frame("scores", "contributions"),
-        history=latest_history(obs, registry),
-        health=series_health(obs, registry, settings),
-        refresh_log=refresh_log,
-        validation=read_meta("validation"),
-        synthetic=synthetic,
-        mode_note=note + f" Data directory: {data_dir()}",
-        models=models,
-        model_note=model_note,
-    )
+        obs = read_observations()
+        scores = read_frame("scores", "scores")
+        refresh_log = read_meta("refresh_log")
+        models, model_note = _current_models(scores, refresh_log)
+        return AppState(
+            registry=registry,
+            settings=settings,
+            observations=obs,
+            features=read_frame("features", "features"),
+            scores=scores,
+            contributions=read_frame("scores", "contributions"),
+            history=latest_history(obs, registry),
+            health=series_health(obs, registry, settings),
+            refresh_log=refresh_log,
+            validation=read_meta("validation"),
+            synthetic=synthetic,
+            mode_note=note + f" Data directory: {data_dir()}",
+            models=models,
+            model_note=model_note,
+        )
+    finally:
+        if synthetic:  # the demo directory is for this load only; never leave the process pointing at it
+            if real_dir is None:
+                os.environ.pop("MACROSIGNAL_DATA_DIR", None)
+            else:
+                os.environ["MACROSIGNAL_DATA_DIR"] = real_dir
 
 
 def recession_periods(state: AppState) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
