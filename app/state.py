@@ -218,8 +218,10 @@ def load_state() -> AppState:
             if mismatch:
                 note = f"{mismatch} It was rebuilt in {registry.mode} mode."
         except Exception as exc:  # provider outage: fall back to whatever exists
-            note = f"Refresh failed ({type(exc).__name__}); " + (
-                f"{mismatch} Showing demo data instead." if mismatch else "showing previously stored data if any."
+            note = f"Refresh failed ({type(exc).__name__}). " + (
+                "Showing previously stored data."
+                if have_real
+                else " ".join(x for x in (mismatch, "No real data is stored yet, so demo data is shown.") if x)
             )
 
     synthetic = not have_real
