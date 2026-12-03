@@ -32,7 +32,8 @@ def render(state: AppState) -> None:
             "[FRED Terms of Use](https://fred.stlouisfed.org/legal/) and to each original owner's terms. "
             "Licence status as shown on FRED. "
             + (
-                "This deployment uses **public-domain series only** (open-data mode). Copyrighted series "
+                "This deployment uses **public-domain series plus the NBER recession dates** (USREC, used with the "
+                "citation below) (open-data mode). Other copyrighted series "
                 "(Moody's Baa, Chicago Fed NFCI, St. Louis Fed STLFSI4, Cboe VIX) are replaced by public substitutes "
                 "described in the methodology; they can be switched on for local use only with "
                 "`MACROSIGNAL_RESTRICTED_SOURCES=1`. "

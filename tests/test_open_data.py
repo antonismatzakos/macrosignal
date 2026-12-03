@@ -216,10 +216,20 @@ def test_public_deployment_never_uses_restricted_series(restricted, monkeypatch)
     assert load_model_settings().data_mode == "open"
 
 
-def test_public_flag_needs_exactly_one(monkeypatch):
+@pytest.mark.parametrize("value", ["1", "true", "True", "yes", "on", "anything"])
+def test_public_flag_fails_closed(value, monkeypatch):
+    """Any value except an explicit off keeps restricted sources off (e.g. "true" typed into host secrets)."""
     from macrosignal.config import public_deployment, restricted_enabled
 
     monkeypatch.setenv("MACROSIGNAL_RESTRICTED_SOURCES", "1")
-    for value in ("0", "", "true"):
-        monkeypatch.setenv("MACROSIGNAL_PUBLIC", value)
-        assert not public_deployment() and restricted_enabled()
+    monkeypatch.setenv("MACROSIGNAL_PUBLIC", value)
+    assert public_deployment() and not restricted_enabled()
+
+
+@pytest.mark.parametrize("value", ["0", "", " ", "false", "FALSE", "no", "off"])
+def test_public_flag_explicitly_off(value, monkeypatch):
+    from macrosignal.config import public_deployment, restricted_enabled
+
+    monkeypatch.setenv("MACROSIGNAL_RESTRICTED_SOURCES", "1")
+    monkeypatch.setenv("MACROSIGNAL_PUBLIC", value)
+    assert not public_deployment() and restricted_enabled()

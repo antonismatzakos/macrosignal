@@ -38,9 +38,16 @@ RESTRICTED_ENV = "MACROSIGNAL_RESTRICTED_SOURCES"
 PUBLIC_ENV = "MACROSIGNAL_PUBLIC"
 
 
+_FALSE_WORDS = {"", "0", "false", "no", "off"}
+
+
 def public_deployment() -> bool:
-    """MACROSIGNAL_PUBLIC=1 marks a public deployment: restricted sources can then never be switched on."""
-    return os.environ.get(PUBLIC_ENV, "0").strip() == "1"
+    """MACROSIGNAL_PUBLIC marks a public deployment: restricted sources can then never be switched on.
+
+    Fails closed: any value except unset, empty, 0, false, no or off (any case) counts as public, so a
+    "true" or "yes" typed into a host's secrets still protects the deployment.
+    """
+    return os.environ.get(PUBLIC_ENV, "").strip().lower() not in _FALSE_WORDS
 
 
 def restricted_enabled() -> bool:

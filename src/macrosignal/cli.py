@@ -17,7 +17,7 @@ import sys
 
 import pandas as pd
 
-from macrosignal.config import load_registry, load_settings
+from macrosignal.config import load_registry, load_settings, public_deployment
 from macrosignal.features.builder import build_features
 from macrosignal.ingestion.pipeline import make_provider, refresh
 from macrosignal.ingestion.providers import SyntheticProvider
@@ -40,8 +40,9 @@ def _mode_mismatch(stored_mode: str | None, what: str, registry, fix: str = "ref
     """True (and an error message) when stored data was built in the other data mode. None = nothing to check."""
     if stored_mode is None or stored_mode == registry.mode:
         return False
+    selector = "MACROSIGNAL_PUBLIC" if public_deployment() else "MACROSIGNAL_RESTRICTED_SOURCES"
     print(
-        f"{what} were built in {stored_mode} mode but MACROSIGNAL_RESTRICTED_SOURCES selects {registry.mode} mode; "
+        f"{what} were built in {stored_mode} mode but {selector} selects {registry.mode} mode; "
         f"run {fix} again in this mode.",
         file=sys.stderr,
     )
