@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       restricted_sources:
-        description: "Use the copyrighted series (comparison only; derived scores and metrics appear in this run's log and summary, so delete the run before the repository goes public)"
+        description: "Use the copyrighted series (private repository only: derived scores and metrics appear in the run's log and summary; refused while the repository is public)"
         type: boolean
         default: false
 
@@ -23,6 +23,11 @@ jobs:
   retrain:
     runs-on: ubuntu-latest
     steps:
+      - name: Refuse restricted sources in a public repository
+        if: github.event.inputs.restricted_sources == 'true' && github.event.repository.private != true
+        run: |
+          echo "::error::restricted_sources is refused while the repository is public: the run log and summary would publish scores derived from copyrighted series"
+          exit 1
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:

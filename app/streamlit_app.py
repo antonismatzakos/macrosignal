@@ -67,5 +67,10 @@ with st.sidebar:
         "Data: FRED®, Federal Reserve Bank of St. Louis, and the original owners listed under "
         "Methodology → Data sources. Some series are copyrighted and used with citation."
     )
+    st.caption(
+        "This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of "
+        "St. Louis. By using this app you are bound by the "
+        "[FRED® API Terms of Use](https://fred.stlouisfed.org/docs/api/terms_of_use.html)."
+    )
 
 st.navigation(pages).run()

@@ -35,10 +35,21 @@ class RawSeriesConfig(_Strict):
 
 
 RESTRICTED_ENV = "MACROSIGNAL_RESTRICTED_SOURCES"
+PUBLIC_ENV = "MACROSIGNAL_PUBLIC"
+
+
+def public_deployment() -> bool:
+    """MACROSIGNAL_PUBLIC=1 marks a public deployment: restricted sources can then never be switched on."""
+    return os.environ.get(PUBLIC_ENV, "0").strip() == "1"
 
 
 def restricted_enabled() -> bool:
-    """Restricted (copyrighted) sources are opt-in: off unless MACROSIGNAL_RESTRICTED_SOURCES=1."""
+    """Restricted (copyrighted) sources are opt-in: off unless MACROSIGNAL_RESTRICTED_SOURCES=1.
+
+    A public deployment (MACROSIGNAL_PUBLIC=1) ignores the opt-in, so a stray secret cannot publish them.
+    """
+    if public_deployment():
+        return False
     return os.environ.get(RESTRICTED_ENV, "0").strip() == "1"
 
 

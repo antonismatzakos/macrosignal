@@ -74,7 +74,13 @@ def models_verdict(models: tuple[dict, pd.DataFrame, pd.DataFrame] | None) -> st
 
 def _secrets_to_env() -> None:
     try:
-        for k in ("FRED_API_KEY", "MACROSIGNAL_ALLOW_CSV", "MACROSIGNAL_VINTAGES", "MACROSIGNAL_RESTRICTED_SOURCES"):
+        for k in (
+            "FRED_API_KEY",
+            "MACROSIGNAL_ALLOW_CSV",
+            "MACROSIGNAL_VINTAGES",
+            "MACROSIGNAL_RESTRICTED_SOURCES",
+            "MACROSIGNAL_PUBLIC",
+        ):
             if k in st.secrets and not os.environ.get(k):
                 v = st.secrets[k]
                 os.environ[k] = ("1" if v else "0") if isinstance(v, bool) else str(v)  # TOML true -> "1"

@@ -200,3 +200,26 @@ def test_missing_dgs10_does_not_crash_features(registry, settings):
     )
     assert f.set_index("indicator_id").loc["TSY_VOL"]["signal"].isna().all()
     assert realised_vol_monthly(pd.Series(dtype=float)).index.dtype.kind == "M"
+
+
+@pytest.mark.parametrize("restricted", ["1", " 1 ", "0", ""])
+def test_public_deployment_never_uses_restricted_series(restricted, monkeypatch):
+    """MACROSIGNAL_PUBLIC=1 overrides a stray MACROSIGNAL_RESTRICTED_SOURCES=1 (e.g. a leftover host secret)."""
+    from macrosignal.config import public_deployment, restricted_enabled
+
+    monkeypatch.setenv("MACROSIGNAL_PUBLIC", "1")
+    monkeypatch.setenv("MACROSIGNAL_RESTRICTED_SOURCES", restricted)
+    assert public_deployment() and not restricted_enabled()
+    reg = load_registry()
+    assert reg.mode == "open" and not reg.include_restricted
+    assert not RESTRICTED & set(reg.active_raw_series)
+    assert load_model_settings().data_mode == "open"
+
+
+def test_public_flag_needs_exactly_one(monkeypatch):
+    from macrosignal.config import public_deployment, restricted_enabled
+
+    monkeypatch.setenv("MACROSIGNAL_RESTRICTED_SOURCES", "1")
+    for value in ("0", "", "true"):
+        monkeypatch.setenv("MACROSIGNAL_PUBLIC", value)
+        assert not public_deployment() and restricted_enabled()
